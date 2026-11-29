@@ -42,6 +42,9 @@ updates:
           - react
           - react-dom
           - "@types/react*"
+      # Minor and patch updates only. #53 (2026-11-23) bundled five majors
+      # (eslint 10, TypeScript 7, jsdom 31, vitest 5, Sentry 11) with eight
+      # harmless bumps; TypeScript 7 alone failed lint and blocked the rest.
       npm-dependencies:
         patterns:
           - "*"
@@ -50,6 +53,21 @@ updates:
           - react
           - react-dom
           - "@types/react*"
+        update-types:
+          - minor
+          - patch
+      # Majors arrive together in their own pull request, so a migration that
+      # breaks the build holds back only other migrations.
+      npm-majors:
+        patterns:
+          - "*"
+        exclude-patterns:
+          - next
+          - react
+          - react-dom
+          - "@types/react*"
+        update-types:
+          - major
     # Tailwind 4 is a migration, not a bump: the PostCSS plugin moved to its own
     # package and the configuration file becomes CSS. It arrived inside a group
     # of six on 2026-08-15 (#145), failed the build for exactly that reason, and
@@ -61,6 +79,12 @@ updates:
     # major is held back — 4.x patches will still arrive once it is on 4.
     ignore:
       - dependency-name: tailwindcss
+        update-types:
+          - version-update:semver-major
+      # typescript-eslint (via eslint-config-next) refuses TypeScript 7:
+      # "typescript-eslint does not support TS 7.0" fails `npm run lint`.
+      # Lift this once typescript-eslint supports it.
+      - dependency-name: typescript
         update-types:
           - version-update:semver-major
     commit-message:
