@@ -76,6 +76,13 @@ jobs:
             set -euo pipefail
             grep -E '^IMAGE_TAG=' /opt/sdy/.env | cut -d= -f2
 
+      # Needed to read manifests from the registry in the next step.
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
       - name: Resolve what to protect
         id: protect
         env:
@@ -97,9 +104,34 @@ jobs:
           # the name comes from github.repository instead.
           echo "package=${REPO#*/}/${{ matrix.component }}" >> "$GITHUB_OUTPUT"
 
-          # Anchored alternation: `latest` is what an unpinned pull resolves to,
-          # and $tag is what the server has pinned.
-          echo "pattern=^(latest|${tag})\$" >> "$GITHUB_OUTPUT"
+          # delete-package-versions tests ignore-versions against the version
+          # *name*, which for a container is its digest — never its tags
+          # (src/version/get-versions.ts passes only version.name). A tag
+          # pattern therefore protected nothing. Protect by digest instead:
+          # the index each tag points at plus every manifest inside it.
+          # build-push-action pushes an OCI index whose platform image and
+          # provenance attestation are separate *untagged* versions; deleting
+          # those would leave the tag pointing at a manifest that cannot be
+          # pulled.
+          image="ghcr.io/$(printf '%s' "$REPO" | tr '[:upper:]' '[:lower:]')/${{ matrix.component }}"
+          digests=""
+          for ref in "$tag" latest; do
+            top=$(docker buildx imagetools inspect "${image}:${ref}" --format '{{json .Manifest}}' | jq -r '.digest')
+            raw=$(docker buildx imagetools inspect --raw "${image}:${ref}")
+            kids=$(printf '%s' "$raw" | jq -r '.manifests[]?.digest')
+            if ! printf '%s' "$top" | grep -qE '^sha256:[0-9a-f]{64}$'; then
+              echo "::error::Could not resolve ${image}:${ref} to a digest; refusing to prune."
+              exit 1
+            fi
+            digests="${digests} ${top} ${kids}"
+          done
+          alternation=$(printf '%s\n' $digests | grep -E '^sha256:[0-9a-f]{64}$' | sort -u | paste -sd'|' -)
+          if [ -z "$alternation" ]; then
+            echo "::error::No digests to protect; refusing to prune."
+            exit 1
+          fi
+          echo "pattern=^(${alternation})\$" >> "$GITHUB_OUTPUT"
+          echo "Protected digests:"; printf '  %s\n' $digests | sort -u
           echo "tag=${tag}" >> "$GITHUB_OUTPUT"
           echo "Deployed tag: ${tag}"
 
