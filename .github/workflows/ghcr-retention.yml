@@ -62,14 +62,19 @@ jobs:
         id: deployed
         uses: appleboy/ssh-action@v1.2.5
         with:
-          host: ${{ secrets.DEPLOY_HOST || 'nexus.gerege.mn' }}
+          host: ${{ secrets.DEPLOY_HOST || '5.45.65.164' }}
           username: ${{ secrets.DEPLOY_USER || 'deploy' }}
           port: ${{ secrets.DEPLOY_PORT || 22 }}
           key: ${{ secrets.DEPLOY_SSH_KEY }}
-          script_stop: true
+          # ssh-action v1.2 dropped `script_stop` (set -e below does that job)
+          # and only fills outputs.stdout when asked to.
+          capture_stdout: true
+          # Must match deploy.yml's APP_DIR. This was upstream's
+          # /opt/open-gerege-nexus, which does not exist on the SDY host, so
+          # every scheduled prune failed here and nothing was ever pruned.
           script: |
             set -euo pipefail
-            grep -E '^IMAGE_TAG=' /opt/open-gerege-nexus/.env | cut -d= -f2
+            grep -E '^IMAGE_TAG=' /opt/sdy/.env | cut -d= -f2
 
       - name: Resolve what to protect
         id: protect
@@ -110,9 +115,12 @@ jobs:
         run: |
           set -euo pipefail
           pkg=$(printf '%s' "${{ steps.protect.outputs.package }}" | sed 's|/|%2F|')
-          total=$(gh api --paginate \
+          # The owner may be a user (BunnyMN) or an organisation (upstream).
+          total=$( { gh api --paginate \
             "/orgs/${{ github.repository_owner }}/packages/container/${pkg}/versions" \
-            --jq 'length' 2>/dev/null | awk '{s+=$1} END {print s+0}')
+            --jq 'length' 2>/dev/null || gh api --paginate \
+            "/users/${{ github.repository_owner }}/packages/container/${pkg}/versions" \
+            --jq 'length' 2>/dev/null; } | awk '{s+=$1} END {print s+0}')
           {
             echo "### ${{ matrix.component }}"
             echo ""
