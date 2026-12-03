@@ -28,6 +28,26 @@ export type EventRecord = {
   branch_id?: string;
   branch_name?: string;
   guest?: boolean;
+  /** events 1.9.0 extras: the programme, photo album, ticket and raffle. */
+  agenda?: AgendaItem[];
+  photos_url?: string;
+  /** MNT; 0 — no ticket to pay. */
+  ticket_price?: number;
+  /** The raffle's number range; null — no raffle. */
+  raffle_from?: number | null;
+  raffle_to?: number | null;
+  my_seat?: string;
+  my_raffle_number?: number | null;
+  my_paid?: boolean;
+};
+
+export type AgendaItem = { time: string; title: string; note: string };
+export type ExtrasInput = {
+  agenda: AgendaItem[];
+  photos_url: string;
+  ticket_price: number;
+  raffle_from: number | null;
+  raffle_to: number | null;
 };
 
 export type EventInput = {
@@ -52,6 +72,47 @@ export type Participant = {
   checked_at: string | null;
   /** events 1.8.0: the participant's own branch when they came from another one. */
   guest_branch?: string;
+  /** events 1.9.0 extras. */
+  seat?: string;
+  raffle_number?: number | null;
+  paid?: boolean;
+};
+
+/** A QPay invoice for the caller's ticket (events 1.9.0). The same pending one is answered for 30 minutes. */
+export type TicketPayment = {
+  id: string;
+  amount: number;
+  status: "pending" | "paid";
+  qr_text: string;
+  short_url: string;
+  urls: { name: string; description: string; logo: string; link: string }[];
+  created_at: string;
+  paid_at: string | null;
+};
+
+export type RaffleDraw = { number: number; prize: string; drawn_at: string; /** Organisers only. */ name?: string };
+export type Raffle = {
+  enabled: boolean;
+  from: number | null;
+  to: number | null;
+  my_number: number | null;
+  draws: RaffleDraw[];
+  can_draw: boolean;
+  /** Numbers still in the drum. */
+  in_play: number;
+};
+
+export type NominationStatus = "draft" | "open" | "closed";
+export type Nominee = { id: string; name: string; description: string; photo_url: string; votes?: number };
+export type Nomination = {
+  id: string; title: string; description: string; status: NominationStatus; position: number; created_at: string;
+  nominees: Nominee[];
+  /** The nominee the caller voted for, or "". */
+  my_vote: string;
+};
+export type NominationInput = {
+  title: string; description: string; position: number; status: NominationStatus;
+  nominees: { name: string; description: string; photo_url: string }[];
 };
 
 export type MotionStatus = "proposed" | "voting" | "decided" | "withdrawn";
@@ -190,6 +251,47 @@ export const eventsApi = {
       method: "PUT", body: JSON.stringify({ status, note }),
     }),
   members: () => request<{ members: { user_id: string; name: string; email: string }[] }>("/events/members"),
+};
+
+/** Programme, tickets, seats, raffle and nominations (events 1.9.0). */
+/** One invoice in the organiser's payment list (events 1.9.0). refund_note — paid but to be refunded. */
+export type TicketPaymentRow = {
+  id: string; user_id: string; name: string; amount: number;
+  status: "pending" | "paid" | "cancelled"; refund_note: string;
+  created_at: string; paid_at: string | null; guest_branch: string;
+};
+
+export const extrasApi = {
+  payments: (eventID: string) =>
+    request<{ payments: TicketPaymentRow[]; total_paid: number }>(`${one(eventID)}/payments`),
+  /** Asks QPay about every open invoice of the event. */
+  checkPayments: (eventID: string) =>
+    request<{ checked: number; settled: number }>(`${one(eventID)}/payments/check`, { method: "POST" }),
+  save: (eventID: string, input: ExtrasInput) =>
+    request<EventRecord>(`${one(eventID)}/extras`, { method: "PUT", body: JSON.stringify(input) }),
+  /** "" clears the seat. */
+  seat: (eventID: string, userID: string, seat: string) =>
+    request<{ seat: string }>(`${one(eventID)}/attendance/${encodeURIComponent(userID)}/seat`, { method: "PUT", body: JSON.stringify({ seat }) }),
+  /** note — the reason, required. */
+  paid: (eventID: string, userID: string, paid: boolean, note: string) =>
+    request<{ paid: boolean }>(`${one(eventID)}/attendance/${encodeURIComponent(userID)}/paid`, { method: "PUT", body: JSON.stringify({ paid, note }) }),
+  pay: (eventID: string) => request<TicketPayment>(`${one(eventID)}/pay`, post()),
+  checkPayment: (eventID: string) => request<{ paid: boolean }>(`${one(eventID)}/pay/check`, post()),
+
+  raffle: (eventID: string) => request<Raffle>(`${one(eventID)}/raffle`),
+  draw: (eventID: string, prize: string) => request<RaffleDraw>(`${one(eventID)}/raffle/draw`, post(prize ? { prize } : {})),
+
+  nominations: (eventID: string) =>
+    request<{ nominations: Nomination[]; can_manage: boolean; can_vote: boolean }>(`${one(eventID)}/nominations`),
+  createNomination: (eventID: string, input: NominationInput) =>
+    request<{ id: string; nominees_replaced: boolean }>(`${one(eventID)}/nominations`, post(input)),
+  /** Once anyone voted the nominees stay as they were: nominees_replaced is then false. */
+  updateNomination: (eventID: string, nominationID: string, input: NominationInput) =>
+    request<{ id: string; nominees_replaced: boolean }>(`${one(eventID)}/nominations/${encodeURIComponent(nominationID)}`, { method: "PUT", body: JSON.stringify(input) }),
+  deleteNomination: (eventID: string, nominationID: string) =>
+    request<void>(`${one(eventID)}/nominations/${encodeURIComponent(nominationID)}`, { method: "DELETE" }),
+  vote: (eventID: string, nominationID: string, nomineeID: string) =>
+    request<{ nominee_id: string; changed: boolean }>(`${one(eventID)}/nominations/${encodeURIComponent(nominationID)}/vote`, post({ nominee_id: nomineeID })),
 };
 
 /** Where an eID signature test stopped (events 1.6.1). */
