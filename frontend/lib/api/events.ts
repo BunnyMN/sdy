@@ -2,7 +2,7 @@
  * The events app's API (mn.sdy.events). Thin: every call is one route of
  * backend/internal/apps/events, and the shapes are that file's.
  */
-import { request } from "./client";
+import { apiBase, request } from "./client";
 
 export type EventStatus = "planned" | "done" | "cancelled";
 export type AttendanceStatus = "registered" | "attended" | "absent";
@@ -28,6 +28,8 @@ export type EventRecord = {
   branch_id?: string;
   branch_name?: string;
   guest?: boolean;
+  /** events 1.10.0: names the event's picture; 0 when there is none. */
+  banner_version?: number;
   /** events 1.9.0 extras: the programme, photo album, ticket and raffle. */
   agenda?: AgendaItem[];
   photos_url?: string;
@@ -261,7 +263,16 @@ export type TicketPaymentRow = {
   created_at: string; paid_at: string | null; guest_branch: string;
 };
 
+/** The event's picture; the version keeps cached copies apart (events 1.10.0). */
+export function bannerUrl(eventID: string, version: number): string {
+  return `${apiBase()}/events/${encodeURIComponent(eventID)}/banner?v=${version}`;
+}
+
 export const extrasApi = {
+  uploadBanner: (eventID: string, file: File) =>
+    request<{ banner_version: number }>(`${one(eventID)}/banner`, { method: "PUT", body: file, headers: { "Content-Type": file.type || "image/jpeg" } }),
+  removeBanner: (eventID: string) =>
+    request<{ banner_version: number }>(`${one(eventID)}/banner`, { method: "DELETE" }),
   payments: (eventID: string) =>
     request<{ payments: TicketPaymentRow[]; total_paid: number }>(`${one(eventID)}/payments`),
   /** Asks QPay about every open invoice of the event. */

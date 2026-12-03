@@ -72,6 +72,12 @@ struct EventDetailView: View {
     @ViewBuilder
     private func content(_ event: EventRecord) -> some View {
         List {
+            if event.hasBanner {
+                Section {
+                    EventBanner(eventID: event.id, version: event.bannerVersion, height: 220)
+                        .listRowInsets(EdgeInsets())
+                }
+            }
             Section {
                 VStack(alignment: .leading, spacing: 10) {
                     HStack(spacing: 6) {

@@ -166,6 +166,8 @@ export const base = {
   "base.error.self_payment": { mn: "Өөрийн төлбөрийг өөрөө тэмдэглэх боломжгүй. Өөр зохион байгуулагч тэмдэглэнэ.", en: "You cannot record your own payment. Another organiser records it." },
   "base.error.ticket_none": { mn: "Энэ арга хэмжээнд төлөх тасалбар алга.", en: "This event has no ticket to pay." },
   "base.error.ticket_paid": { mn: "Таны тасалбарын төлбөр аль хэдийн төлөгдсөн.", en: "Your ticket is already paid." },
+  "base.error.banner_invalid": { mn: "JPEG эсвэл PNG зураг оруулна уу (тал бүр нь дор хаяж 200 пиксел).", en: "Send a JPEG or PNG picture at least 200 pixels on each side." },
+  "base.error.banner_large": { mn: "Зураг 8 MB-аас том байна.", en: "The picture is larger than 8 MB." },
   "base.error.ticket_paid_online": { mn: "Энэ тасалбарыг QPay-ээр төлсөн тул буцаан олголтыг QPay-ээр хийнэ.", en: "This ticket was paid through QPay; refund it there." },
   "base.error.ticket_paid_withdraw": { mn: "Төлсөн бүртгэлийг цуцлах боломжгүй. Зохион байгуулагчид хандана уу.", en: "A paid registration cannot be withdrawn; ask the organiser." },
   "base.error.ticket_register_first": { mn: "Төлөхийн өмнө арга хэмжээнд бүртгүүлнэ үү.", en: "Register for the event before paying." },

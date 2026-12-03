@@ -31,6 +31,7 @@ import EventNominations from "@/components/events/EventNominations";
 import EventRaffle from "@/components/events/EventRaffle";
 import EventExtrasForm from "@/components/events/EventExtrasForm";
 import EventPayments from "@/components/events/EventPayments";
+import { EventBanner, EventBannerEditor } from "@/components/events/EventBanner";
 import SeatInput from "@/components/events/SeatInput";
 import { formatMoney } from "@/lib/datetime";
 
@@ -266,6 +267,7 @@ export default function EventPage() {
 
       {event.guest && <Banner tone="info">{t("events.guest.note", { branch: event.branch_name || t("events.guest.badge") })}</Banner>}
 
+      <EventBanner event={event} height={260} />
       {hasTicketCard(event) && <EventTicket event={event} onPaid={load} />}
       <EventAgenda agenda={event.agenda ?? []} />
       <EventNominations eventID={id} />
@@ -275,6 +277,7 @@ export default function EventPage() {
       {!event.guest && <>
       {canManage && open && <CheckinCode eventID={id} />}
       {canManage && <EventExtrasForm event={event} onSaved={() => void load()} />}
+      {canManage && <EventBannerEditor event={event} onChanged={() => void load()} />}
       {canManage && (event.ticket_price ?? 0) > 0 && <EventPayments eventID={id} onSettled={() => void load()} />}
 
       {canManage ? <>

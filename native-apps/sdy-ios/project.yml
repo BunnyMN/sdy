@@ -54,7 +54,7 @@ targets:
       configs:
         Release:
           # DEBUG-only sample data (-SDYFixtures) never ships.
-          EXCLUDED_SOURCE_FILE_NAMES: "*/Resources/Fixtures/*.json"
+          EXCLUDED_SOURCE_FILE_NAMES: "*/Resources/Fixtures/*.json */Resources/Fixtures/*.jpg"
     info:
       path: SDYMember/Resources/Info.plist
       properties:
