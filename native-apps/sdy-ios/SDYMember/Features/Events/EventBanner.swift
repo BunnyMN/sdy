@@ -12,8 +12,14 @@ struct EventBanner: View {
     let version: Double
     var height: CGFloat = 180
     @State private var image: UIImage?
+    @State private var failed = false
 
     var body: some View {
+        // A picture that cannot be fetched leaves no empty frame behind.
+        if failed { EmptyView() } else { frame }
+    }
+
+    private var frame: some View {
         ZStack {
             Rectangle().fill(Color.black)
             if let image {
@@ -40,8 +46,12 @@ struct EventBanner: View {
             image = cached
             return
         }
+        failed = false
         guard let data = try? await APIClient.shared.eventBanner(eventID, version: version),
-              let picture = UIImage(data: data) else { return }
+              let picture = UIImage(data: data) else {
+            if !Task.isCancelled { failed = true }
+            return
+        }
         BannerCache.shared.setObject(picture, forKey: key, cost: data.count)
         withAnimation(.easeOut(duration: 0.2)) { image = picture }
     }

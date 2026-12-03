@@ -232,6 +232,8 @@ export default function EventPage() {
         <a href="#discussion" className="inline-flex min-h-11 items-center gap-2 font-semibold underline"><Vote aria-hidden="true" className="h-4 w-4" />{t("events.discussion.open_banner", { count: voting })}</a>
       </Banner>}
 
+      <EventBanner event={event} height={260} />
+
       <Panel className="p-4 flex flex-wrap items-center gap-x-6 gap-y-2 text-sm">
         <Chip tone={eventStatusTone[event.status]}>{t(`events.status.${event.status}`)}</Chip>
         {event.branch_name && <span className={`text-sm ${event.guest ? "font-semibold text-accent" : "text-muted"}`}>{event.branch_name}</span>}
@@ -254,7 +256,7 @@ export default function EventPage() {
                 </button>
               )}
             </>
-          ) : open && !full ? (
+          ) : open && !full && !(event.ticket_price ?? 0) ? (
             <button disabled={busy} onClick={() => act(() => eventsApi.register(id))}
               className="inline-flex min-h-11 items-center gap-1.5 rounded-lg bg-accent px-4 py-2 text-sm font-semibold text-on-accent disabled:opacity-50">
               <Plus className="w-4 h-4" /> {t("events.action.register")}
@@ -267,7 +269,6 @@ export default function EventPage() {
 
       {event.guest && <Banner tone="info">{t("events.guest.note", { branch: event.branch_name || t("events.guest.badge") })}</Banner>}
 
-      <EventBanner event={event} height={260} />
       {hasTicketCard(event) && <EventTicket event={event} onPaid={load} />}
       <EventAgenda agenda={event.agenda ?? []} />
       <EventNominations eventID={id} />
