@@ -141,4 +141,38 @@ final class DecodingTests: XCTestCase {
         XCTAssertFalse(out.contains("@D"))
         XCTAssertTrue(out.contains("T10:30:00Z"), out) // 18:30 Ulaanbaatar = 10:30 UTC
     }
+
+    // events 1.9.0 extras.
+    func testEventExtras() throws {
+        let event = try load("events", as: EventsResponse.self).events[0]
+        XCTAssertEqual(event.agenda.count, 3)
+        XCTAssertEqual(event.agenda[2].note, "Их танхим")
+        XCTAssertTrue(event.hasTicket)
+        XCTAssertTrue(event.hasRaffle)
+        XCTAssertEqual(event.mySeat, "7")
+        XCTAssertEqual(event.myRaffleNumber, 214)
+        XCTAssertFalse(event.myPaid)
+        XCTAssertTrue(TicketSection.shows(event))
+        let plain = try load("events", as: EventsResponse.self).events[3]
+        XCTAssertFalse(plain.hasTicket)
+        XCTAssertTrue(plain.agenda.isEmpty)
+        XCTAssertFalse(TicketSection.shows(plain))
+    }
+
+    func testRaffleNominationsAndPayment() throws {
+        let raffle = try load("raffle", as: RaffleState.self)
+        XCTAssertEqual(raffle.myNumber, 214)
+        XCTAssertEqual(raffle.draws.map(\.number), [231, 214])
+        let nominations = try load("nominations", as: NominationsResponse.self)
+        XCTAssertTrue(nominations.canVote)
+        XCTAssertEqual(nominations.nominations[0].nominees.count, 2)
+        XCTAssertNil(nominations.nominations[0].nominees[0].votes)
+        XCTAssertEqual(nominations.nominations[1].nominees[0].votes, 42)
+        XCTAssertEqual(nominations.nominations[1].myVote, "x-3")
+        let pay = try load("pay", as: TicketPayment.self)
+        XCTAssertEqual(pay.amount, 50000)
+        XCTAssertEqual(pay.urls.count, 2)
+        XCTAssertFalse(pay.qrText.isEmpty)
+        XCTAssertNotNil(CheckinQRView.qr(pay.qrText))
+    }
 }

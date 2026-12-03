@@ -6,13 +6,17 @@
  * Гишүүн бүртгүүлж, цуцалж чадна (events.read). Менежер (events.manage)
  * арга хэмжээг засаж, оролцогч нэмж, хэн ирснийг тэмдэглэнэ — мөр бүр дээр
  * гурван товч: ирсэн, ирээгүй, буцаах.
+ *
+ * events 1.9.0-ийн нэмэлтүүд (тасалбар, хөтөлбөр, номинаци, сугалаа, зургийн
+ * цомог) гишүүн, зочин аль алинд харагдана; зохион байгуулагч тэдгээрийг
+ * тохируулж, мөр бүрт ширээ, төлбөр тэмдэглэнэ.
  */
 
 import { useCallback, useEffect, useState } from "react";
 import { useParams } from "next/navigation";
-import { CalendarDays, Check, MapPin, Pencil, Plus, Undo2, UserPlus, Users, Vote, X } from "lucide-react";
+import { CalendarDays, Check, CircleDollarSign, MapPin, Pencil, Plus, Undo2, UserPlus, Users, Vote, X } from "lucide-react";
 
-import { eventsApi, type AttendanceStatus, type EventInput, type EventRecord, type Participant } from "@/lib/api/events";
+import { eventsApi, extrasApi, type AttendanceStatus, type EventInput, type EventRecord, type Participant } from "@/lib/api/events";
 import { useI18n } from "@/lib/i18n";
 import { Screen, Panel, ErrorNote, Chip, useAccess } from "@/components/module/kit";
 import { Banner, LoadingBlock, Modal, selectClass, fieldClass, useConfirm } from "@/components/ui";
@@ -21,6 +25,14 @@ import { EventForm, eventCounts, eventStatusTone, formatWhen } from "../shared";
 import CheckinCode from "@/components/membership/CheckinCode";
 import EventDiscussion from "@/components/events/EventDiscussion";
 import EventTasks from "@/components/events/EventTasks";
+import EventTicket, { hasTicketCard } from "@/components/events/EventTicket";
+import { EventAgenda, EventPhotos } from "@/components/events/EventAgenda";
+import EventNominations from "@/components/events/EventNominations";
+import EventRaffle from "@/components/events/EventRaffle";
+import EventExtrasForm from "@/components/events/EventExtrasForm";
+import EventPayments from "@/components/events/EventPayments";
+import SeatInput from "@/components/events/SeatInput";
+import { formatMoney } from "@/lib/datetime";
 
 const attendanceTone: Record<AttendanceStatus, "slate" | "emerald" | "amber" | "rose" | "blue"> = {
   registered: "blue",
@@ -46,6 +58,8 @@ export default function EventPage() {
   const [pick, setPick] = useState("");
   const [correction, setCorrection] = useState<{ person: Participant; status: AttendanceStatus } | null>(null);
   const [correctionReason, setCorrectionReason] = useState("");
+  const [payment, setPayment] = useState<{ person: Participant; paid: boolean } | null>(null);
+  const [paymentReason, setPaymentReason] = useState("");
 
   const load = useCallback(async () => {
     setFailed("");
@@ -114,6 +128,16 @@ export default function EventPage() {
     finally { setBusy(false); }
   }
 
+  async function savePayment(e: React.FormEvent) {
+    e.preventDefault(); if (!payment) return;
+    setBusy(true); setFailed("");
+    try {
+      await extrasApi.paid(id, payment.person.user_id, payment.paid, paymentReason.trim());
+      setPayment(null); await load();
+    } catch (err) { setFailed(errorMessage(err)); }
+    finally { setBusy(false); }
+  }
+
   async function save(input: EventInput) {
     setBusy(true);
     try {
@@ -143,6 +167,7 @@ export default function EventPage() {
 
   const full = event.capacity !== null && event.registered >= event.capacity;
   const open = event.status === "planned";
+  const ticketed = (event.ticket_price ?? 0) > 0;
   const btn = "inline-flex min-h-11 items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold border border-line text-muted hover:text-foreground disabled:opacity-50";
 
   const participantList = people.length === 0 ? (
@@ -157,6 +182,16 @@ export default function EventPage() {
               {p.guest_branch && <span className="block text-xs font-semibold text-accent">{t("events.guest.from", { branch: p.guest_branch })}</span>}
             </span>
             <Chip tone={attendanceTone[p.status]}>{t(`events.attendance.${p.status}`)}</Chip>
+            {canManage && p.raffle_number != null && <Chip tone="blue">{t("events.participant.raffle", { number: p.raffle_number })}</Chip>}
+            {canManage && (ticketed || p.paid) && <Chip tone={p.paid ? "emerald" : "amber"}>{t(p.paid ? "events.participant.paid" : "events.participant.unpaid")}</Chip>}
+            {canManage && <SeatInput key={`${p.user_id}:${p.seat ?? ""}`} eventID={id} userID={p.user_id} name={p.name || p.email} seat={p.seat ?? ""}
+              onError={(err) => setFailed(errorMessage(err))} />}
+            {canManage && (ticketed || p.paid) && (
+              <button disabled={busy} onClick={() => { setPayment({ person: p, paid: !p.paid }); setPaymentReason(""); setFailed(""); }} className={btn}>
+                {p.paid ? <Undo2 aria-hidden="true" className="w-3.5 h-3.5" /> : <CircleDollarSign aria-hidden="true" className="w-3.5 h-3.5" />}
+                {t(p.paid ? "events.participant.unmark_paid" : "events.participant.mark_paid")}
+              </button>
+            )}
             {canManage && (
               <span className="flex gap-1">
                 {p.status !== "attended" && (
@@ -229,10 +264,18 @@ export default function EventPage() {
 
       {failed && <ErrorNote>{failed}</ErrorNote>}
 
-      {event.guest ? (
-        <Banner tone="info">{t("events.guest.note", { branch: event.branch_name || t("events.guest.badge") })}</Banner>
-      ) : <>
+      {event.guest && <Banner tone="info">{t("events.guest.note", { branch: event.branch_name || t("events.guest.badge") })}</Banner>}
+
+      {hasTicketCard(event) && <EventTicket event={event} onPaid={load} />}
+      <EventAgenda agenda={event.agenda ?? []} />
+      <EventNominations eventID={id} />
+      {event.raffle_from != null && <EventRaffle eventID={id} />}
+      <EventPhotos url={event.photos_url ?? ""} />
+
+      {!event.guest && <>
       {canManage && open && <CheckinCode eventID={id} />}
+      {canManage && <EventExtrasForm event={event} onSaved={() => void load()} />}
+      {canManage && (event.ticket_price ?? 0) > 0 && <EventPayments eventID={id} onSettled={() => void load()} />}
 
       {canManage ? <>
         <Panel>
@@ -258,6 +301,15 @@ export default function EventPage() {
         </Panel>
       </>}
       </>}
+      {payment && <Modal label={t("events.participant.paid_title")} onClose={() => { if (!busy) setPayment(null); }}>
+        <form onSubmit={savePayment} className="space-y-4">
+          <h2 className="text-lg font-semibold">{t("events.participant.paid_title")}</h2>
+          <p>{payment.person.name || payment.person.email} · {t(payment.paid ? "events.participant.paid_to_paid" : "events.participant.paid_to_unpaid")}{ticketed ? ` · ${formatMoney(event.ticket_price ?? 0)}` : ""}</p>
+          <label className="block space-y-2"><span>{t("events.participant.paid_reason")}</span><textarea required maxLength={500} rows={3} value={paymentReason} onChange={e => setPaymentReason(e.target.value)} className={`${fieldClass} w-full`} /></label>
+          {failed && <ErrorNote>{failed}</ErrorNote>}
+          <div className="flex gap-3"><button disabled={busy || !paymentReason.trim()} className="min-h-11 rounded-md bg-accent px-4 text-on-accent disabled:opacity-50">{t("dues.save")}</button><button type="button" disabled={busy} onClick={() => setPayment(null)} className="min-h-11 rounded-md border border-input px-4">{t("membership.back")}</button></div>
+        </form>
+      </Modal>}
 
       {correction && <Modal label={t("membership.record.correction")} onClose={() => { if (!busy) setCorrection(null); }}>
         <form onSubmit={saveCorrection} className="space-y-4">

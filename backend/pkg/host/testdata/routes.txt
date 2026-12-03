@@ -249,6 +249,7 @@ TRACE /cp/api
 TRACE /cp/api/*
 TRACE /metrics
 [app] DELETE /api/v1/events/blocks/{userID}
+[app] DELETE /api/v1/events/{id}/nominations/{nominationID}
 [app] DELETE /api/v1/events/{id}/register
 [app] DELETE /api/v1/events/{id}/tasks/{taskID}
 [app] DELETE /api/v1/events/{id}/tasks/{taskID}/assignments/{userID}
@@ -275,6 +276,9 @@ TRACE /metrics
 [app] GET /api/v1/events/{id}/motions/{motionID}/ballot
 [app] GET /api/v1/events/{id}/motions/{motionID}/votes
 [app] GET /api/v1/events/{id}/motions/{motionID}/votes/{userID}/ballot
+[app] GET /api/v1/events/{id}/nominations
+[app] GET /api/v1/events/{id}/payments
+[app] GET /api/v1/events/{id}/raffle
 [app] GET /api/v1/events/{id}/tasks
 [app] GET /api/v1/me/dues-history
 [app] GET /api/v1/me/participation-history
@@ -305,6 +309,12 @@ TRACE /metrics
 [app] POST /api/v1/events/{id}/motions/{motionID}/vote
 [app] POST /api/v1/events/{id}/motions/{motionID}/vote/poll
 [app] POST /api/v1/events/{id}/motions/{motionID}/withdraw
+[app] POST /api/v1/events/{id}/nominations
+[app] POST /api/v1/events/{id}/nominations/{nominationID}/vote
+[app] POST /api/v1/events/{id}/pay
+[app] POST /api/v1/events/{id}/pay/check
+[app] POST /api/v1/events/{id}/payments/check
+[app] POST /api/v1/events/{id}/raffle/draw
 [app] POST /api/v1/events/{id}/register
 [app] POST /api/v1/events/{id}/tasks
 [app] POST /api/v1/events/{id}/tasks/{taskID}/assign
@@ -317,5 +327,9 @@ TRACE /metrics
 [app] PUT /api/v1/dues/settings
 [app] PUT /api/v1/events/{id}/
 [app] PUT /api/v1/events/{id}/attendance/{userID}
+[app] PUT /api/v1/events/{id}/attendance/{userID}/paid
+[app] PUT /api/v1/events/{id}/attendance/{userID}/seat
+[app] PUT /api/v1/events/{id}/extras
 [app] PUT /api/v1/events/{id}/motions/{motionID}
+[app] PUT /api/v1/events/{id}/nominations/{nominationID}
 [app] PUT /api/v1/events/{id}/tasks/{taskID}

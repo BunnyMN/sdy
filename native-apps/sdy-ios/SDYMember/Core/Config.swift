@@ -2,10 +2,25 @@ import Foundation
 
 /// Fixed addresses of the SDY deployment. The app talks to exactly one
 /// backend — the same one the web PWA (frontend/) uses.
+///
+/// A test build may point elsewhere: `SDY_WEB_ORIGIN` (e.g.
+/// http://192.168.1.10:3000) and `SDY_API_BASE` as build settings reach the
+/// Info.plist keys read below. Both are empty in every build that ships, so
+/// the App Store app always talks to e-sdy.mn.
 enum AppConfig {
-    static let host = "e-sdy.mn"
-    static let webOrigin = URL(string: "https://e-sdy.mn")!
-    static let apiBase = URL(string: "https://e-sdy.mn/api/v1")!
+    private static func override(_ key: String) -> URL? {
+        guard let raw = Bundle.main.object(forInfoDictionaryKey: key) as? String,
+              !raw.trimmingCharacters(in: .whitespaces).isEmpty else { return nil }
+        return URL(string: raw)
+    }
+    static let webOrigin = override("SDYWebOrigin") ?? URL(string: "https://e-sdy.mn")!
+    static let apiBase = override("SDYAPIBase") ?? URL(string: "https://e-sdy.mn/api/v1")!
+    static let host = webOrigin.host ?? "e-sdy.mn"
+    /// The scheme of our own links: https for e-sdy.mn; a test build's server
+    /// may be plain http.
+    static let linkScheme = webOrigin.scheme?.lowercased() ?? "https"
+    /// True in a test build pointed at another server.
+    static var isTestServer: Bool { override("SDYAPIBase") != nil }
     static let websiteURL = URL(string: "https://e-sdy.mn")!
     static let privacyURL = URL(string: "https://e-sdy.mn/privacy")!
     static let supportURL = URL(string: "https://e-sdy.mn/support")!

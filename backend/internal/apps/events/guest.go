@@ -23,6 +23,9 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
+// ErrPaidWithdraw: a paid ticket is refunded by the organiser, not withdrawn.
+const ErrPaidWithdraw = "a paid registration cannot be withdrawn; ask the organiser"
+
 func (m *Module) guestRegister(w http.ResponseWriter, r *http.Request, claims nexus.UserClaims, id string) {
 	var result string
 	if err := m.db.QueryRow(r.Context(), `SELECT workspace.events_guest_register($1::uuid)`, id).Scan(&result); err != nil {
@@ -53,6 +56,9 @@ func (m *Module) guestWithdraw(w http.ResponseWriter, r *http.Request, claims ne
 	switch result {
 	case "withdrawn":
 		nexus.Audit(r.Context(), claims.WorkspaceID, claims.UserID, "events.withdraw", id, map[string]any{"guest": true})
+		if e, err := m.loadSharedEvent(r.Context(), claims.WorkspaceID, claims.UserID, id); err == nil {
+			m.cancelOpenInvoices(r.Context(), e.BranchID, id, claims.UserID)
+		}
 		nexus.JSON(w, http.StatusOK, map[string]any{"status": "", "changed": true})
 	case "none":
 		nexus.JSON(w, http.StatusOK, map[string]any{"status": "", "changed": false})
@@ -60,6 +66,8 @@ func (m *Module) guestWithdraw(w http.ResponseWriter, r *http.Request, claims ne
 		nexus.Error(w, http.StatusConflict, "this event is not taking registration changes")
 	case "recorded":
 		nexus.Error(w, http.StatusConflict, "recorded attendance cannot be withdrawn")
+	case "paid":
+		nexus.Error(w, http.StatusConflict, ErrPaidWithdraw)
 	default:
 		nexus.Error(w, http.StatusNotFound, "no such event")
 	}

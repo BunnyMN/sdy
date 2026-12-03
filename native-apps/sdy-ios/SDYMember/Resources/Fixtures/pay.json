@@ -1,0 +1,23 @@
+{
+  "id": "p-1",
+  "amount": 50000,
+  "status": "pending",
+  "qr_text": "0002010102121531279404962794049600000000KKTQPAY52046010530349654031005802MN5913SDY",
+  "short_url": "https://s.qpay.mn/x",
+  "urls": [
+    {
+      "name": "Khan bank",
+      "description": "Хаан банк",
+      "logo": "",
+      "link": "khanbank://q?qPay_QRcode=x"
+    },
+    {
+      "name": "State bank",
+      "description": "Төрийн банк",
+      "logo": "",
+      "link": "statebank://q?qPay_QRcode=x"
+    }
+  ],
+  "created_at": "2026-12-03T10:00:00Z",
+  "paid_at": null
+}

@@ -93,6 +93,7 @@ func newEventFixture(t *testing.T) *eventFixture {
 	if _, err := pool.Exec(ctx, `GRANT SELECT, INSERT, UPDATE, DELETE ON events_events, events_attendance TO gerege_nexus_tenant`); err != nil {
 		t.Fatal(err)
 	}
+	personLimitsOff.Store(true)
 	f := &eventFixture{pool: pool, tenant: uuid.NewString(), other: uuid.NewString(), application: application, grants: &sync.Map{}}
 	t.Cleanup(func() {
 		_, _ = pool.Exec(context.Background(), `DELETE FROM registry.tenants WHERE id = ANY($1::uuid[])`, []string{f.tenant, f.other})

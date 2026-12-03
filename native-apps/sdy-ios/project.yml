@@ -21,8 +21,11 @@ configFiles:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "1.1.1"
-    CURRENT_PROJECT_VERSION: "12"
+    MARKETING_VERSION: "1.3.0"
+    CURRENT_PROJECT_VERSION: "14"
+    # A test build's server (AppConfig); empty ships e-sdy.mn.
+    SDY_API_BASE: ""
+    SDY_WEB_ORIGIN: ""
     DEVELOPMENT_TEAM: "$(SDY_TEAM_ID)"
     CODE_SIGN_STYLE: Automatic
     ENABLE_USER_SCRIPT_SANDBOXING: YES
@@ -73,6 +76,12 @@ targets:
           - UIInterfaceOrientationPortrait
         UIRequiresFullScreen: true
         UIUserInterfaceStyle: Automatic
+        # Test builds only (empty in every shipped build): see AppConfig.
+        SDYWebOrigin: $(SDY_WEB_ORIGIN)
+        SDYAPIBase: $(SDY_API_BASE)
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
+        NSLocalNetworkUsageDescription: Туршилтын серверт холбогдоход ашиглана.
 
   SDYMemberTests:
     type: bundle.unit-test

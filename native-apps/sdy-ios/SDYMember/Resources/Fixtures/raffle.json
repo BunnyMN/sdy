@@ -1,0 +1,20 @@
+{
+  "enabled": true,
+  "from": 200,
+  "to": 250,
+  "my_number": 214,
+  "draws": [
+    {
+      "number": 231,
+      "prize": "Чихэвч",
+      "drawn_at": "2026-12-06T13:10:00Z"
+    },
+    {
+      "number": 214,
+      "prize": "Үнэт цаас",
+      "drawn_at": "2026-12-06T13:05:00Z"
+    }
+  ],
+  "can_draw": false,
+  "in_play": 40
+}

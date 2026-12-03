@@ -1,0 +1,54 @@
+{
+  "nominations": [
+    {
+      "id": "n-1",
+      "title": "Оны шилдэг идэвхтэн",
+      "description": "Салбарын үйл ажиллагаанд хамгийн идэвхтэй оролцсон гишүүн",
+      "status": "open",
+      "position": 0,
+      "created_at": "2026-12-01T00:00:00Z",
+      "nominees": [
+        {
+          "id": "x-1",
+          "name": "Б. Тэмүүлэн",
+          "description": "Дархан-Уул",
+          "photo_url": ""
+        },
+        {
+          "id": "x-2",
+          "name": "С. Номин",
+          "description": "Улаанбаатар",
+          "photo_url": ""
+        }
+      ],
+      "my_vote": ""
+    },
+    {
+      "id": "n-2",
+      "title": "Шилдэг сайн дурын ажил",
+      "description": "",
+      "status": "closed",
+      "position": 1,
+      "created_at": "2026-12-01T00:00:00Z",
+      "nominees": [
+        {
+          "id": "x-3",
+          "name": "Мод тарих өдөрлөг",
+          "description": "",
+          "photo_url": "",
+          "votes": 42
+        },
+        {
+          "id": "x-4",
+          "name": "Цус өгөх аян",
+          "description": "",
+          "photo_url": "",
+          "votes": 35
+        }
+      ],
+      "my_vote": "x-3"
+    }
+  ],
+  "can_manage": false,
+  "can_vote": true
+}

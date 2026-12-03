@@ -31,7 +31,7 @@ enum LinkParser {
     }
 
     static func checkin(from url: URL) -> CheckinCode? {
-        guard url.scheme?.lowercased() == "https", isAllowedHost(url.host) else { return nil }
+        guard url.scheme?.lowercased() == AppConfig.linkScheme, isAllowedHost(url.host) else { return nil }
         let path = url.path.hasSuffix("/") ? String(url.path.dropLast()) : url.path
         guard path == "/member/check-in" else { return nil }
         // Parameters ride in the fragment so they never reach server logs;
@@ -52,7 +52,7 @@ enum LinkParser {
 
     static func deepLink(from url: URL) -> DeepLink? {
         if let code = checkin(from: url) { return .checkIn(code) }
-        guard url.scheme?.lowercased() == "https", isAllowedHost(url.host) else { return nil }
+        guard url.scheme?.lowercased() == AppConfig.linkScheme, isAllowedHost(url.host) else { return nil }
         let path = url.path.hasSuffix("/") ? String(url.path.dropLast()) : url.path
         guard path == "/auth/eid/callback" else { return nil }
         let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []

@@ -26,8 +26,19 @@
 	<string>public.app-category.social-networking</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
+	</dict>
 	<key>NSCameraUsageDescription</key>
 	<string>Арга хэмжээний ирцийн QR кодыг уншихад камер ашиглана.</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Туршилтын серверт холбогдоход ашиглана.</string>
+	<key>SDYAPIBase</key>
+	<string>$(SDY_API_BASE)</string>
+	<key>SDYWebOrigin</key>
+	<string>$(SDY_WEB_ORIGIN)</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>
