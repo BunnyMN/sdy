@@ -172,7 +172,7 @@ func (m *Module) RegisterRoutes(r chi.Router, gate func(http.Handler) http.Handl
 			one.With(read).Post("/register", m.register)
 			one.With(read).Delete("/register", m.withdraw)
 			one.With(manage).Post("/check-in-code", m.issueCheckin)
-			one.With(read, nexus.RateLimit(10, 2)).Post("/check-in", m.checkIn)
+			one.With(read, perPerson(10, 3)).Post("/check-in", m.checkIn)
 			one.With(read).Get("/attendance", m.attendance)
 			one.With(manage).Post("/attendance", m.addParticipant)
 			one.With(manage).Put("/attendance/{userID}", m.mark)
@@ -181,17 +181,18 @@ func (m *Module) RegisterRoutes(r chi.Router, gate func(http.Handler) http.Handl
 			one.With(manage).Put("/extras", m.updateExtras)
 			one.With(manage).Put("/attendance/{userID}/seat", m.setSeat)
 			one.With(manage).Put("/attendance/{userID}/paid", m.markPaid)
-			one.With(read, nexus.RateLimit(10, 3)).Post("/pay", m.pay)
-			one.With(read, nexus.RateLimit(30, 10)).Post("/pay/check", m.checkPayment)
+			one.With(read, perPerson(20, 6)).Post("/pay", m.pay)
+			// The app asks every four seconds while the invoice is open.
+			one.With(read, perPerson(30, 10)).Post("/pay/check", m.checkPayment)
 			one.With(manage).Get("/payments", m.payments)
-			one.With(manage, nexus.RateLimit(10, 3)).Post("/payments/check", m.checkPayments)
+			one.With(manage, perPerson(10, 3)).Post("/payments/check", m.checkPayments)
 			one.With(read).Get("/raffle", m.raffle)
 			one.With(manage).Post("/raffle/draw", m.drawRaffle)
 			one.With(read).Get("/nominations", m.nominations)
 			one.With(manage).Post("/nominations", m.createNomination)
 			one.With(manage).Put("/nominations/{nominationID}", m.updateNomination)
 			one.With(manage).Delete("/nominations/{nominationID}", m.deleteNomination)
-			one.With(read, nexus.RateLimit(30, 10)).Post("/nominations/{nominationID}/vote", m.voteNomination)
+			one.With(read, perPerson(30, 10)).Post("/nominations/{nominationID}/vote", m.voteNomination)
 
 			// Discussion: anyone in the branch proposes; managers open and
 			// close the vote; members whose attendance was confirmed vote,

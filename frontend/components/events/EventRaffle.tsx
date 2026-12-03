@@ -70,7 +70,7 @@ export default function EventRaffle({ eventID }: { eventID: string }) {
           : !raffle.can_draw && <p className="text-sm text-muted">{t("events.raffle.no_number")}</p>}
         {won.length > 0 && <p role="status" className="flex items-center gap-2 rounded-lg bg-success-soft p-3 text-sm font-semibold text-success">
           <PartyPopper aria-hidden="true" className="h-5 w-5" />{t("events.raffle.you_won", { number: raffle.my_number ?? "" })}
-          {won.map((w) => w.prize).filter(Boolean).join(", ")}
+          {won.some((w) => w.prize) && ` ${won.map((w) => w.prize).filter(Boolean).join(", ")}`}
         </p>}
 
         {failed && <ErrorNote>{failed}</ErrorNote>}
