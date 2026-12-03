@@ -2,6 +2,22 @@
   "app_id": "mn.sdy.events",
   "entries": [
     {
+      "version": "1.9.0",
+      "released_at": "2026-12-04",
+      "kind": "feature",
+      "summary": {
+        "mn": "Том арга хэмжээнд: хөтөлбөр, тасалбарын төлбөр (QPay), ширээ, сугалааны дугаар ба сугалаа, номинацийн санал, зургийн цомог.",
+        "en": "For large events: programme, ticket payment (QPay), seats, raffle numbers and draws, nomination voting, photo album."
+      },
+      "details": {
+        "mn": "Зохион байгуулагч арга хэмжээ бүрт хэрэгтэйгээ асаана. Сугалааны дугаар ирц баталгаажихад хүрээнээс дараалан олгогдоно; сугалаа ирсэн хүмүүсийн дугаараас санамсаргүйгээр, засагдахгүй. Номинацид ирц бүртгүүлсэн хүн бүр (зочин ч) нэг санал өгнө; хэн хэнд өгснийг хэн ч харахгүй. Тасалбарыг QPay-ээр төлнө, төлбөрийг QPay-ээс шалгаж баталгаажуулна; бэлнээр төлснийг зохион байгуулагч шалтгаантай тэмдэглэнэ. Төлсөн бүртгэлийг цуцлахгүй.",
+        "en": "Organisers switch on what each event needs. Raffle numbers are handed out in order from the range as attendance is confirmed; draws pick at random among attendees' numbers and cannot be edited. Everyone whose attendance is confirmed, guests included, casts one vote per nomination; nobody sees who voted for whom. Tickets are paid through QPay and confirmed by asking QPay; organisers record cash payments with a reason. A paid registration cannot be withdrawn."
+      },
+      "authors": [
+        "sdy"
+      ]
+    },
+    {
       "version": "1.8.0",
       "released_at": "2026-12-03",
       "kind": "feature",

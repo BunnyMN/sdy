@@ -7,7 +7,7 @@
     "icon_url": "/icons/events.png",
     "category": "Union",
     "visibility": "public",
-    "version": "1.8.0",
+    "version": "1.9.0",
     "translations": {
       "mn": {
         "name": "Арга хэмжээ",

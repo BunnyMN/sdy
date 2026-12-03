@@ -61,11 +61,13 @@ type Module struct {
 	// background is the work started after a request answered — fetching a
 	// stamped ballot (archive_votes.go) — so a test can wait for it.
 	background sync.WaitGroup
+	// qpay takes ticket payments (payments.go); unconfigured, it refuses.
+	qpay *qpayClient
 }
 
 // New constructs and registers the module. Called once, from apps.Bootstrap.
 func New(p nexus.Platform) *Module {
-	m := &Module{db: p.DB(), permissions: p.Permissions()}
+	m := &Module{db: p.DB(), permissions: p.Permissions(), qpay: newQPay(qpayConfigFromEnv())}
 	nexus.Register(m)
 	migrations, err := fs.Sub(schema, "migrations")
 	if err != nil {
@@ -77,7 +79,7 @@ func New(p nexus.Platform) *Module {
 
 func (m *Module) ID() string      { return ID }
 func (m *Module) Name() string    { return "Events" }
-func (m *Module) Version() string { return "1.8.0" }
+func (m *Module) Version() string { return "1.9.0" }
 
 func (m *Module) Dependencies() []nexus.Dependency { return nil }
 
@@ -174,6 +176,20 @@ func (m *Module) RegisterRoutes(r chi.Router, gate func(http.Handler) http.Handl
 			one.With(manage).Post("/attendance", m.addParticipant)
 			one.With(manage).Put("/attendance/{userID}", m.mark)
 
+			// Extras (1.9.0): programme, photos, tickets, seats, raffle, nominations.
+			one.With(manage).Put("/extras", m.updateExtras)
+			one.With(manage).Put("/attendance/{userID}/seat", m.setSeat)
+			one.With(manage).Put("/attendance/{userID}/paid", m.markPaid)
+			one.With(read, nexus.RateLimit(10, 3)).Post("/pay", m.pay)
+			one.With(read, nexus.RateLimit(30, 10)).Post("/pay/check", m.checkPayment)
+			one.With(read).Get("/raffle", m.raffle)
+			one.With(manage).Post("/raffle/draw", m.drawRaffle)
+			one.With(read).Get("/nominations", m.nominations)
+			one.With(manage).Post("/nominations", m.createNomination)
+			one.With(manage).Put("/nominations/{nominationID}", m.updateNomination)
+			one.With(manage).Delete("/nominations/{nominationID}", m.deleteNomination)
+			one.With(read, nexus.RateLimit(30, 10)).Post("/nominations/{nominationID}/vote", m.voteNomination)
+
 			// Discussion: anyone in the branch proposes; managers open and
 			// close the vote; members whose attendance was confirmed vote,
 			// each vote signed with their own eID.
@@ -242,6 +258,16 @@ type Event struct {
 	// MembersAttended counts only the branch's own members among Attended:
 	// they are who may vote in its discussion.
 	MembersAttended int `json:"-"`
+	// Extras (1.9.0, extras.go): what the organiser switched on for this
+	// event, and the caller's own seat, raffle number and payment.
+	Agenda         []AgendaItem `json:"agenda"`
+	PhotosURL      string       `json:"photos_url"`
+	TicketPrice    int          `json:"ticket_price"`
+	RaffleFrom     *int         `json:"raffle_from"`
+	RaffleTo       *int         `json:"raffle_to"`
+	MySeat         string       `json:"my_seat"`
+	MyRaffleNumber *int         `json:"my_raffle_number"`
+	MyPaid         bool         `json:"my_paid"`
 }
 
 type Participant struct {
@@ -255,6 +281,10 @@ type Participant struct {
 	// GuestBranch names the participant's own branch when they came from
 	// another one (1.8.0); empty for the branch's own members.
 	GuestBranch string `json:"guest_branch"`
+	// 1.9.0: where they sit, their raffle number and whether the ticket is paid.
+	Seat         string `json:"seat"`
+	RaffleNumber *int   `json:"raffle_number"`
+	Paid         bool   `json:"paid"`
 }
 
 type eventInput struct {
@@ -340,9 +370,13 @@ const eventSelect = `
 	       c.registered, c.attended,
 	       COALESCE((SELECT a.status FROM events_attendance a WHERE a.event_id = e.id AND a.tenant_id = e.tenant_id AND a.user_id = $2::uuid), ''), e.points_value,
 	       e.vote_points, e.tenant_id::text, COALESCE(workspace.events_branch_name(e.tenant_id), ''),
-	       e.tenant_id <> $1::uuid, c.members_attended
+	       e.tenant_id <> $1::uuid, c.members_attended,
+	       e.agenda, e.photos_url, e.ticket_price, e.raffle_from, e.raffle_to,
+	       COALESCE(mine.seat, ''), mine.raffle_number, mine.paid_at IS NOT NULL
 	  FROM events_events e
-	 CROSS JOIN LATERAL workspace.events_counts(e.id) c`
+	 CROSS JOIN LATERAL workspace.events_counts(e.id) c
+	  LEFT JOIN LATERAL (SELECT a.seat, a.raffle_number, a.paid_at FROM events_attendance a
+	                      WHERE a.event_id = e.id AND a.tenant_id = e.tenant_id AND a.user_id = $2::uuid) mine ON true`
 
 // eventColumns is eventSelect for the caller's own branch. tenant_id in the
 // WHERE clause is the primary control; the policy underneath is the second.
@@ -360,8 +394,13 @@ func scanEvent(row pgx.Row) (Event, error) {
 	var ends *time.Time
 	if err := row.Scan(&e.ID, &e.Title, &e.Description, &e.Location, &starts, &ends, &e.Capacity,
 		&e.Status, &e.CreatedBy, &created, &e.Registered, &e.Attended, &e.MyStatus, &e.PointsValue,
-		&e.VotePoints, &e.BranchID, &e.BranchName, &e.Guest, &e.MembersAttended); err != nil {
+		&e.VotePoints, &e.BranchID, &e.BranchName, &e.Guest, &e.MembersAttended,
+		&e.Agenda, &e.PhotosURL, &e.TicketPrice, &e.RaffleFrom, &e.RaffleTo,
+		&e.MySeat, &e.MyRaffleNumber, &e.MyPaid); err != nil {
 		return e, err
+	}
+	if e.Agenda == nil {
+		e.Agenda = []AgendaItem{}
 	}
 	e.StartsAt, e.EndsAt, e.CreatedAt = stamp(starts), stampPtr(ends), stamp(created)
 	return e, nil
@@ -682,6 +721,10 @@ func (m *Module) withdraw(w http.ResponseWriter, r *http.Request) {
 		nexus.Error(w, http.StatusConflict, "recorded attendance cannot be withdrawn")
 		return
 	}
+	if e.MyPaid {
+		nexus.Error(w, http.StatusConflict, ErrPaidWithdraw)
+		return
+	}
 	tag, err := tx.Exec(r.Context(), `
 		DELETE FROM events_attendance
 		 WHERE tenant_id = $1::uuid AND event_id = $2::uuid AND user_id = $3::uuid AND status = 'registered'`,
@@ -729,7 +772,8 @@ func (m *Module) attendance(w http.ResponseWriter, r *http.Request) {
 	}
 	rows, err := m.db.Query(r.Context(), `
 		SELECT a.user_id::text, COALESCE(u.name, g.name, ''), COALESCE(u.email, g.email, ''), a.status, a.note, a.registered_at, a.checked_at,
-		       CASE WHEN a.member_tenant_id <> a.tenant_id THEN COALESCE(workspace.events_branch_name(a.member_tenant_id), '') ELSE '' END
+		       CASE WHEN a.member_tenant_id <> a.tenant_id THEN COALESCE(workspace.events_branch_name(a.member_tenant_id), '') ELSE '' END,
+		       a.seat, a.raffle_number, a.paid_at IS NOT NULL
 		  FROM events_attendance a
 		  LEFT JOIN registry.users u ON u.id = a.user_id
 		  LEFT JOIN LATERAL workspace.events_guest_contact(a.event_id, a.user_id) g ON a.member_tenant_id <> a.tenant_id
@@ -746,7 +790,7 @@ func (m *Module) attendance(w http.ResponseWriter, r *http.Request) {
 		var p Participant
 		var registered time.Time
 		var checked *time.Time
-		if err := rows.Scan(&p.UserID, &p.Name, &p.Email, &p.Status, &p.Note, &registered, &checked, &p.GuestBranch); err != nil {
+		if err := rows.Scan(&p.UserID, &p.Name, &p.Email, &p.Status, &p.Note, &registered, &checked, &p.GuestBranch, &p.Seat, &p.RaffleNumber, &p.Paid); err != nil {
 			nexus.Error(w, http.StatusInternalServerError, "could not read a participant")
 			return
 		}

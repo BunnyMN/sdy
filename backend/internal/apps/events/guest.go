@@ -23,6 +23,9 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
+// ErrPaidWithdraw: a paid ticket is refunded by the organiser, not withdrawn.
+const ErrPaidWithdraw = "a paid registration cannot be withdrawn; ask the organiser"
+
 func (m *Module) guestRegister(w http.ResponseWriter, r *http.Request, claims nexus.UserClaims, id string) {
 	var result string
 	if err := m.db.QueryRow(r.Context(), `SELECT workspace.events_guest_register($1::uuid)`, id).Scan(&result); err != nil {
@@ -60,6 +63,8 @@ func (m *Module) guestWithdraw(w http.ResponseWriter, r *http.Request, claims ne
 		nexus.Error(w, http.StatusConflict, "this event is not taking registration changes")
 	case "recorded":
 		nexus.Error(w, http.StatusConflict, "recorded attendance cannot be withdrawn")
+	case "paid":
+		nexus.Error(w, http.StatusConflict, ErrPaidWithdraw)
 	default:
 		nexus.Error(w, http.StatusNotFound, "no such event")
 	}
