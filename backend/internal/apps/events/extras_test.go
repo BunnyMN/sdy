@@ -188,62 +188,78 @@ func TestNominationsOneVotePerAttendee(t *testing.T) {
 	}
 }
 
-type fakeQPay struct {
+// fakeWire is Wire's PaymentIntent API as payments.go uses it.
+type fakeWire struct {
 	server    *httptest.Server
-	paid      atomic.Bool // every invoice reads as paid
+	paid      atomic.Bool // every intent reads as succeeded
 	invoices  atomic.Int32
 	mu        sync.Mutex
-	paidOnly  map[string]bool // when set, only these invoices read as paid
+	paidOnly  map[string]bool // when set, only these intents read as succeeded
 	cancelled map[string]bool
+	byKey     map[string]string // Idempotency-Key → intent id
+	amounts   map[string]int
 }
 
-func newFakeQPay(t *testing.T) *fakeQPay {
-	f := &fakeQPay{paidOnly: map[string]bool{}, cancelled: map[string]bool{}}
+func newFakeWire(t *testing.T) *fakeWire {
+	f := &fakeWire{paidOnly: map[string]bool{}, cancelled: map[string]bool{}, byKey: map[string]string{}, amounts: map[string]int{}}
 	f.server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer sk_test_sdy" {
+			w.WriteHeader(401)
+			_, _ = w.Write([]byte(`{"error":{"code":"invalid_api_key","message":"bad key"}}`))
+			return
+		}
+		key := r.Header.Get("Idempotency-Key")
+		if r.Method == http.MethodPost && key == "" {
+			w.WriteHeader(400)
+			_, _ = w.Write([]byte(`{"error":{"code":"idempotency_key_required"}}`))
+			return
+		}
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		path := strings.TrimPrefix(r.URL.Path, "/v1")
 		switch {
-		case r.URL.Path == "/v2/auth/token":
-			if u, p, ok := r.BasicAuth(); !ok || u != "client" || p != "secret" {
-				w.WriteHeader(401)
-				return
+		case r.Method == http.MethodPost && path == "/payment_intents":
+			var in struct {
+				Amount    int               `json:"amount"`
+				Currency  string            `json:"currency"`
+				Operators []string          `json:"allowed_operators"`
+				Metadata  map[string]string `json:"metadata"`
 			}
-			_, _ = w.Write([]byte(`{"access_token":"tok","expires_in":3600}`))
-		case r.URL.Path == "/v2/invoice" && r.Method == http.MethodPost:
-			if r.Header.Get("Authorization") != "Bearer tok" {
-				w.WriteHeader(401)
-				return
-			}
-			var in map[string]any
 			_ = json.NewDecoder(r.Body).Decode(&in)
-			if in["invoice_code"] != "SDY_INVOICE" || in["amount"].(float64) <= 0 {
+			if in.Amount <= 0 || in.Currency != "MNT" || len(in.Operators) != 1 || in.Operators[0] != "sandbox" || in.Metadata["event_id"] == "" {
 				w.WriteHeader(400)
 				return
 			}
-			n := f.invoices.Add(1)
-			_, _ = fmt.Fprintf(w, `{"invoice_id":"inv-%d","qr_text":"QRDATA","qPay_shortUrl":"https://s.qpay.mn/x","urls":[{"name":"Khan bank","link":"khanbank://q?x"}]}`, n)
-		case strings.HasPrefix(r.URL.Path, "/v2/invoice/") && r.Method == http.MethodDelete:
-			id := strings.TrimPrefix(r.URL.Path, "/v2/invoice/")
-			f.mu.Lock()
-			defer f.mu.Unlock()
+			id, ok := f.byKey[key]
+			if !ok {
+				id = fmt.Sprintf("pi_%d", f.invoices.Add(1))
+				f.byKey[key] = id
+				f.amounts[id] = in.Amount
+			}
+			_, _ = fmt.Fprintf(w, `{"id":%q,"status":"requires_payment_method","amount":%d}`, id, in.Amount)
+		case r.Method == http.MethodPost && strings.HasSuffix(path, "/confirm"):
+			id := strings.TrimSuffix(strings.TrimPrefix(path, "/payment_intents/"), "/confirm")
+			_, _ = fmt.Fprintf(w, `{"id":%q,"status":"requires_action","amount":%d,"next_action":{"type":"qr","qr":{"text":"QRDATA","deeplinks":[{"name":"Khan bank","link":"khanbank://q?x"}]}}}`, id, f.amounts[id])
+		case r.Method == http.MethodPost && strings.HasSuffix(path, "/cancel"):
+			id := strings.TrimSuffix(strings.TrimPrefix(path, "/payment_intents/"), "/cancel")
 			if f.isPaid(id) {
-				w.WriteHeader(400) // QPay refuses to cancel a paid invoice
+				w.WriteHeader(400) // a succeeded intent cannot be canceled
+				_, _ = w.Write([]byte(`{"error":{"code":"payment_intent_unexpected_state"}}`))
 				return
 			}
 			f.cancelled[id] = true
-			_, _ = w.Write([]byte(`{}`))
-		case r.URL.Path == "/v2/payment/check":
-			var in struct {
-				ObjectID string `json:"object_id"`
+			_, _ = fmt.Fprintf(w, `{"id":%q,"status":"canceled"}`, id)
+		case r.Method == http.MethodGet && strings.HasPrefix(path, "/payment_intents/"):
+			id := strings.TrimPrefix(path, "/payment_intents/")
+			status := "requires_action"
+			switch {
+			case f.isPaid(id):
+				status = "succeeded"
+			case f.cancelled[id]:
+				status = "canceled"
 			}
-			_ = json.NewDecoder(r.Body).Decode(&in)
-			f.mu.Lock()
-			paid := f.isPaid(in.ObjectID)
-			f.mu.Unlock()
-			if paid {
-				// Amounts as strings, as QPay sends row amounts.
-				_, _ = w.Write([]byte(`{"count":"1","paid_amount":"50000.00","rows":[{"payment_id":"p-` + in.ObjectID + `","payment_status":"PAID","payment_amount":"50000.00"}]}`))
-			} else {
-				_, _ = w.Write([]byte(`{"count":0,"paid_amount":0,"rows":[]}`))
-			}
+			// Amounts as Wire may send them: a JSON number, possibly fractional.
+			_, _ = fmt.Fprintf(w, `{"id":%q,"status":%q,"amount":%d.0}`, id, status, f.amounts[id])
 		default:
 			w.WriteHeader(404)
 		}
@@ -253,14 +269,14 @@ func newFakeQPay(t *testing.T) *fakeQPay {
 }
 
 // isPaid: f.mu held.
-func (f *fakeQPay) isPaid(id string) bool {
+func (f *fakeWire) isPaid(id string) bool {
 	if len(f.paidOnly) > 0 {
 		return f.paidOnly[id]
 	}
 	return f.paid.Load() && !f.cancelled[id]
 }
 
-func (f *fakeQPay) payOnly(ids ...string) {
+func (f *fakeWire) payOnly(ids ...string) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	for _, id := range ids {
@@ -268,10 +284,14 @@ func (f *fakeQPay) payOnly(ids ...string) {
 	}
 }
 
-func TestTicketPaymentThroughQPay(t *testing.T) {
+func (f *fakeWire) client() *wireClient {
+	return newWire(wireConfig{BaseURL: f.server.URL + "/v1", SecretKey: "sk_test_sdy"})
+}
+
+func TestTicketPaymentThroughWire(t *testing.T) {
 	f := newSharedFixture(t)
-	qp := newFakeQPay(t)
-	f.module.qpay = newQPay(qpayConfig{BaseURL: qp.server.URL, ClientID: "client", ClientSecret: "secret", InvoiceCode: "SDY_INVOICE", PublicOrigin: "https://e-sdy.mn"})
+	qp := newFakeWire(t)
+	f.module.wire = qp.client()
 	e := f.hostEvent(t, 10, 0)
 	status(t, f.request("POST", "/"+e.ID+"/pay", "", f.away, f.guest, false), 409) // no price
 	status(t, f.request("PUT", "/"+e.ID+"/extras", `{"ticket_price":50000}`, f.host, f.organiser, true), 200)
@@ -328,19 +348,19 @@ func TestTicketPaymentThroughQPay(t *testing.T) {
 	status(t, f.request("DELETE", "/"+e.ID+"/register", "", f.host, f.member, false), 409)
 }
 
-func TestTicketPaymentWithoutQPayIsRefused(t *testing.T) {
+func TestTicketPaymentWithoutWireIsRefused(t *testing.T) {
 	f := newSharedFixture(t)
-	f.module.qpay = newQPay(qpayConfig{})
+	f.module.wire = newWire(wireConfig{})
 	e := f.hostEvent(t, 10, 0)
 	status(t, f.request("PUT", "/"+e.ID+"/extras", `{"ticket_price":50000}`, f.host, f.organiser, true), 200)
 	status(t, f.request("POST", "/"+e.ID+"/register", "", f.host, f.member, false), 200)
 	status(t, f.request("POST", "/"+e.ID+"/pay", "", f.host, f.member, false), 503)
 }
 
-func (f *sharedFixture) qpayFixture(t *testing.T) *fakeQPay {
+func (f *sharedFixture) qpayFixture(t *testing.T) *fakeWire {
 	t.Helper()
-	qp := newFakeQPay(t)
-	f.module.qpay = newQPay(qpayConfig{BaseURL: qp.server.URL, ClientID: "client", ClientSecret: "secret", InvoiceCode: "SDY_INVOICE", PublicOrigin: "https://e-sdy.mn"})
+	qp := newFakeWire(t)
+	f.module.wire = qp.client()
 	return qp
 }
 
@@ -363,7 +383,7 @@ func TestMoneyPaidAfterWithdrawingIsRecordedForRefund(t *testing.T) {
 	status(t, f.request("POST", "/"+e.ID+"/register", "", f.away, f.guest, false), 200)
 	status(t, f.request("POST", "/"+e.ID+"/pay", "", f.away, f.guest, false), 200)
 	// The guest pays in the bank app just as they withdraw: QPay will not cancel it.
-	qp.payOnly("inv-1")
+	qp.payOnly("pi_1")
 	status(t, f.request("DELETE", "/"+e.ID+"/register", "", f.away, f.guest, false), 200)
 	// Nobody checks from the app any more; the organiser checks every open invoice.
 	w := f.request("POST", "/"+e.ID+"/payments/check", "", f.host, f.organiser, true)
@@ -390,7 +410,7 @@ func TestTwoPaidInvoicesAreBothRecorded(t *testing.T) {
 	if _, err := f.pool.Exec(context.Background(), `UPDATE events_payments SET created_at = now() - interval '1 hour'`); err != nil {
 		t.Fatal(err)
 	}
-	qp.payOnly("inv-1")
+	qp.payOnly("pi_1")
 	status(t, f.request("POST", "/"+e.ID+"/pay", "", f.host, f.member, false), 409)
 	if !f.read2(t, f.host, f.member, e.ID).MyPaid {
 		t.Fatal("not paid")
@@ -400,11 +420,14 @@ func TestTwoPaidInvoicesAreBothRecorded(t *testing.T) {
 	}
 	// A second payment that reaches QPay anyway (an invoice QPay would not
 	// cancel) is recorded as a duplicate for refund.
-	if _, err := f.pool.Exec(context.Background(), `INSERT INTO events_payments (tenant_id,event_id,user_id,amount,invoice_id) VALUES ($1,$2,$3,50000,'inv-9')`,
+	if _, err := f.pool.Exec(context.Background(), `INSERT INTO events_payments (tenant_id,event_id,user_id,amount,invoice_id) VALUES ($1,$2,$3,50000,'pi_9')`,
 		f.host, e.ID, f.member); err != nil {
 		t.Fatal(err)
 	}
-	qp.payOnly("inv-9")
+	qp.mu.Lock()
+	qp.amounts["pi_9"] = 50000
+	qp.mu.Unlock()
+	qp.payOnly("pi_9")
 	status(t, f.request("POST", "/"+e.ID+"/pay/check", "", f.host, f.member, false), 200)
 	rows := paymentRows(t, f, e.ID)
 	notes := map[string]string{}
@@ -430,7 +453,7 @@ func TestNewInvoiceCancelsTheOldOne(t *testing.T) {
 	}
 	status(t, f.request("POST", "/"+e.ID+"/pay", "", f.host, f.member, false), 200)
 	qp.mu.Lock()
-	cancelled := qp.cancelled["inv-1"]
+	cancelled := qp.cancelled["pi_1"]
 	qp.mu.Unlock()
 	if !cancelled || qp.invoices.Load() != 2 {
 		t.Fatalf("cancelled=%v invoices=%d", cancelled, qp.invoices.Load())
@@ -453,5 +476,40 @@ func TestRaffleNumbersForThoseWhoCameBeforeTheRaffle(t *testing.T) {
 	m, g := f.read2(t, f.host, f.member, e.ID).MyRaffleNumber, f.read2(t, f.away, f.guest, e.ID).MyRaffleNumber
 	if m == nil || g == nil || *m != 200 || *g != 201 {
 		t.Fatalf("member=%v guest=%v", m, g)
+	}
+}
+
+func TestAnUnderpaidIntentIsNotAPaidTicket(t *testing.T) {
+	f := newSharedFixture(t)
+	qp := f.qpayFixture(t)
+	e := f.hostEvent(t, 10, 0)
+	status(t, f.request("PUT", "/"+e.ID+"/extras", `{"ticket_price":50000}`, f.host, f.organiser, true), 200)
+	status(t, f.request("POST", "/"+e.ID+"/register", "", f.host, f.member, false), 200)
+	status(t, f.request("POST", "/"+e.ID+"/pay", "", f.host, f.member, false), 200)
+	qp.mu.Lock()
+	qp.amounts["pi_1"] = 100 // Wire reports less than the ticket
+	qp.mu.Unlock()
+	qp.payOnly("pi_1")
+	w := f.request("POST", "/"+e.ID+"/pay/check", "", f.host, f.member, false)
+	status(t, w, 200)
+	if !strings.Contains(w.Body.String(), `"paid":false`) || f.read2(t, f.host, f.member, e.ID).MyPaid {
+		t.Fatal(w.Body.String())
+	}
+}
+
+func TestWireRefusalsReachTheMember(t *testing.T) {
+	f := newSharedFixture(t)
+	qp := newFakeWire(t)
+	f.module.wire = newWire(wireConfig{BaseURL: qp.server.URL + "/v1", SecretKey: "sk_test_wrong"})
+	e := f.hostEvent(t, 10, 0)
+	status(t, f.request("PUT", "/"+e.ID+"/extras", `{"ticket_price":50000}`, f.host, f.organiser, true), 200)
+	status(t, f.request("POST", "/"+e.ID+"/register", "", f.host, f.member, false), 200)
+	status(t, f.request("POST", "/"+e.ID+"/pay", "", f.host, f.member, false), 502)
+	var rows int
+	if err := f.pool.QueryRow(context.Background(), `SELECT count(*) FROM events_payments WHERE event_id=$1`, e.ID).Scan(&rows); err != nil {
+		t.Fatal(err)
+	}
+	if rows != 0 {
+		t.Fatalf("%d payment rows after a refused invoice", rows)
 	}
 }

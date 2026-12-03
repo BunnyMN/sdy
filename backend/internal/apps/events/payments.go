@@ -1,20 +1,22 @@
 package events
 
 // Tickets (1.9.0): an event with a ticket_price confirms a registration once
-// its ticket is paid. The member asks for a QPay invoice, pays it in their bank
-// app, and the app asks the server to check; the server asks QPay. A paid
+// its ticket is paid. The member asks for a QPay invoice (made through Wire,
+// wire.go), pays it in their bank app, and the app asks the server to check;
+// the server asks Wire. A paid
 // registration shows as paid on the member's screen and the organiser's list.
 // The organiser may also record a payment taken another way (cash at the
 // door), with the reason in the audit log.
 //
-// Money QPay has taken is never lost from the record:
-//   - an invoice is only marked cancelled once QPay itself cancelled it, so
+// Money taken is never lost from the record:
+//   - an invoice is only marked cancelled once Wire cancelled it (or let it
+//     expire unpaid), so
 //     every invoice that could still be paid stays pending and is checked;
 //   - a payment that arrives for a registration that is gone (withdrawn) or
 //     already paid is still recorded as paid, with refund_note set, and shows
 //     in the organiser's payment list for a refund;
 //   - before a new invoice is issued the open ones are checked and, if unpaid,
-//     cancelled at QPay; one person's invoices are issued under a lock.
+//     cancelled at Wire; one person's invoices are issued under a lock.
 //
 // events_payments is written only here, on the platform path (outside the
 // row-level policies): the row belongs to the organising branch while the
@@ -57,7 +59,7 @@ type Payment struct {
 	PaidAt    *time.Time `json:"paid_at"`
 }
 
-func (m *Module) qpayEnabled() bool { return m.qpay != nil && m.qpay.cfg.enabled() }
+func (m *Module) paymentsEnabled() bool { return m.wire != nil && m.wire.cfg.enabled() }
 
 // platform is ctx on the platform path for the payment rows: no tenant, so
 // every query below names the event and the person itself.
@@ -82,7 +84,7 @@ func (m *Module) openInvoices(ctx context.Context, q interface {
 	Query(context.Context, string, ...any) (pgx.Rows, error)
 }, tenantID, eventID, userID string) ([]openInvoice, error) {
 	rows, err := q.Query(ctx, `SELECT id::text, invoice_id, amount, created_at FROM events_payments
-		WHERE tenant_id=$1 AND event_id=$2 AND ($3 = '' OR user_id::text=$3) AND status='pending' AND provider='qpay'
+		WHERE tenant_id=$1 AND event_id=$2 AND ($3 = '' OR user_id::text=$3) AND status='pending' AND provider='wire'
 		ORDER BY created_at DESC LIMIT 50`, tenantID, eventID, userID)
 	if err != nil {
 		return nil, err
@@ -99,23 +101,27 @@ func (m *Module) openInvoices(ctx context.Context, q interface {
 	return out, rows.Err()
 }
 
-// settleOpen asks QPay about each open invoice and records the paid ones.
-// It reports how many it settled.
+// settleOpen asks Wire about each open invoice, records the paid ones and
+// closes those Wire let go unpaid. It reports how many it settled.
 func (m *Module) settleOpen(ctx context.Context, invoices []openInvoice) (int, error) {
 	settled := 0
 	for _, o := range invoices {
-		check, err := m.qpay.checkInvoice(ctx, o.invoice)
+		state, err := m.wire.state(ctx, o.invoice, o.amount)
 		if err != nil {
 			return settled, err
 		}
-		paid, providerID := check.paid(o.amount)
-		if !paid {
-			continue
+		switch {
+		case state.Paid:
+			if err := m.settle(platform(ctx), o.id, o.invoice); err != nil {
+				return settled, err
+			}
+			settled++
+		case state.Closed:
+			// Canceled or expired at Wire: it can no longer be paid.
+			if _, err := m.db.Exec(platform(ctx), `UPDATE events_payments SET status='cancelled' WHERE id=$1 AND status='pending'`, o.id); err != nil {
+				return settled, err
+			}
 		}
-		if err := m.settle(platform(ctx), o.id, providerID); err != nil {
-			return settled, err
-		}
-		settled++
 	}
 	return settled, nil
 }
@@ -146,7 +152,7 @@ func (m *Module) pay(w http.ResponseWriter, r *http.Request) {
 		nexus.Error(w, http.StatusConflict, ErrEventCancelled)
 		return
 	}
-	if !m.qpayEnabled() {
+	if !m.paymentsEnabled() {
 		nexus.Error(w, http.StatusServiceUnavailable, "online payment is not available; pay the organiser")
 		return
 	}
@@ -170,7 +176,7 @@ func (m *Module) pay(w http.ResponseWriter, r *http.Request) {
 	// An invoice paid since the last check settles the ticket: no new one.
 	settled, err := m.settleOpen(r.Context(), open)
 	if err != nil {
-		slog.Warn("events: qpay check before invoice failed", "event_id", id, "error", err)
+		slog.Warn("events: wire check before invoice failed", "event_id", id, "error", err)
 		nexus.Error(w, http.StatusBadGateway, "QPay could not be reached; try again")
 		return
 	}
@@ -192,8 +198,8 @@ func (m *Module) pay(w http.ResponseWriter, r *http.Request) {
 	// The older ones are withdrawn at QPay before a new one is issued; one
 	// QPay would not cancel stays pending and is still checked.
 	for _, o := range open {
-		if err := m.qpay.cancelInvoice(r.Context(), o.invoice); err != nil {
-			slog.Warn("events: qpay cancel failed; the invoice stays open", "payment_id", o.id, "error", err)
+		if err := m.wire.cancel(r.Context(), o.invoice); err != nil {
+			slog.Warn("events: wire cancel failed; the invoice stays open", "payment_id", o.id, "error", err)
 			continue
 		}
 		if _, err := tx.Exec(ctx, `UPDATE events_payments SET status='cancelled' WHERE id=$1 AND status='pending'`, o.id); err != nil {
@@ -206,25 +212,31 @@ func (m *Module) pay(w http.ResponseWriter, r *http.Request) {
 		nexus.Error(w, http.StatusInternalServerError, "could not prepare the payment")
 		return
 	}
+	ref := hex.EncodeToString(raw)
 	title := []rune(e.Title)
 	if len(title) > 120 {
 		title = title[:120]
 	}
-	invoice, err := m.qpay.createInvoice(r.Context(), hex.EncodeToString(raw), claims.UserID[:8],
-		string(title)+" — тасалбар", e.TicketPrice, m.qpay.cfg.PublicOrigin+"/member")
+	invoice, err := m.wire.createInvoice(r.Context(), ref, string(title)+" — тасалбар", e.TicketPrice,
+		map[string]string{"event_id": id, "user_id": claims.UserID, "ref": ref, "app": "mn.sdy.events"})
 	if err != nil {
-		slog.Warn("events: qpay invoice failed", "event_id", id, "error", err)
+		slog.Warn("events: wire invoice failed", "event_id", id, "error", err)
 		nexus.Error(w, http.StatusBadGateway, "QPay could not create the invoice; try again")
 		return
 	}
 	if len(invoice.QRText) > 2000 {
-		invoice.QRText = ""
+		slog.Warn("events: wire QR text longer than the column", "event_id", id, "length", len(invoice.QRText))
+		_ = m.wire.cancel(r.Context(), invoice.IntentID)
+		nexus.Error(w, http.StatusBadGateway, "QPay could not create the invoice; try again")
+		return
 	}
-	urls, _ := json.Marshal(invoice.URLs)
+	urls, _ := json.Marshal(invoice.Links)
 	var paymentID string
-	if err := tx.QueryRow(ctx, `INSERT INTO events_payments (tenant_id,event_id,user_id,amount,invoice_id,qr_text,short_url,urls)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id::text`,
-		e.BranchID, id, claims.UserID, e.TicketPrice, invoice.InvoiceID, invoice.QRText, truncate(invoice.ShortURL, 500), urls).Scan(&paymentID); err != nil {
+	if err := tx.QueryRow(ctx, `INSERT INTO events_payments (tenant_id,event_id,user_id,amount,provider,invoice_id,qr_text,urls)
+		VALUES ($1,$2,$3,$4,'wire',$5,$6,$7) RETURNING id::text`,
+		e.BranchID, id, claims.UserID, e.TicketPrice, invoice.IntentID, invoice.QRText, urls).Scan(&paymentID); err != nil {
+		// Wire made an invoice nobody will find: let it go.
+		_ = m.wire.cancel(r.Context(), invoice.IntentID)
 		nexus.Error(w, http.StatusInternalServerError, "could not record the invoice")
 		return
 	}
@@ -282,7 +294,7 @@ func (m *Module) checkPayment(w http.ResponseWriter, r *http.Request) {
 	}
 	settled, err := m.settleOpen(r.Context(), open)
 	if err != nil {
-		slog.Warn("events: qpay check failed", "event_id", id, "error", err)
+		slog.Warn("events: wire check failed", "event_id", id, "error", err)
 		if !e.MyPaid {
 			nexus.Error(w, http.StatusBadGateway, "QPay could not be reached; try again")
 			return
@@ -353,7 +365,7 @@ func (m *Module) settle(ctx context.Context, paymentID, providerID string) error
 // QPay, after their registration is gone. One QPay would not cancel stays
 // pending, so that a payment made with it is still found and refunded.
 func (m *Module) cancelOpenInvoices(ctx context.Context, tenantID, eventID, userID string) {
-	if !m.qpayEnabled() {
+	if !m.paymentsEnabled() {
 		return
 	}
 	pctx := platform(ctx)
@@ -362,8 +374,8 @@ func (m *Module) cancelOpenInvoices(ctx context.Context, tenantID, eventID, user
 		return
 	}
 	for _, o := range open {
-		if err := m.qpay.cancelInvoice(ctx, o.invoice); err != nil {
-			slog.Warn("events: qpay cancel after withdrawal failed; the invoice stays open", "payment_id", o.id, "error", err)
+		if err := m.wire.cancel(ctx, o.invoice); err != nil {
+			slog.Warn("events: wire cancel after withdrawal failed; the invoice stays open", "payment_id", o.id, "error", err)
 			continue
 		}
 		_, _ = m.db.Exec(pctx, `UPDATE events_payments SET status='cancelled' WHERE id=$1 AND status='pending'`, o.id)
@@ -517,8 +529,8 @@ func (m *Module) checkPayments(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	settled, err := m.settleOpen(r.Context(), open)
-	if err != nil && !errors.Is(err, errQPayDisabled) {
-		slog.Warn("events: qpay check of the event's invoices failed", "event_id", id, "error", err)
+	if err != nil && !errors.Is(err, errPaymentsDisabled) {
+		slog.Warn("events: wire check of the event's invoices failed", "event_id", id, "error", err)
 		nexus.Error(w, http.StatusBadGateway, "QPay could not be reached; try again")
 		return
 	}

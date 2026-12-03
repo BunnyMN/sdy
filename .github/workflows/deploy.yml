@@ -88,9 +88,10 @@ env:
   # esdy Android аппын гарын үсгийн сертификатын SHA-256 (таслалаар) —
   # /.well-known/assetlinks.json (App Links). Хоосон бол 404.
   ANDROID_CERT_SHA256: ${{ vars.ANDROID_CERT_SHA256 || '' }}
-  # QPay-ийн merchant API (арга хэмжээний тасалбар, events 1.9.0). Sandbox-оор
-  # турших бол QPAY_BASE_URL=https://merchant-sandbox.qpay.mn. Түлхүүрүүд secret.
-  QPAY_BASE_URL: ${{ vars.QPAY_BASE_URL || 'https://merchant.qpay.mn' }}
+  # Арга хэмжээний тасалбарын төлбөр Wire (wire.mn)-ээр QPay-ээр (events 1.9.0).
+  # Түлхүүр нь secret WIRE_SECRET_KEY (sk_live_… — бодит мөнгө, sk_test_… — Wire-ийн
+  # sandbox). WIRE_API_BASE-ийг ихэвчлэн хоосон үлдээнэ (https://api.wire.mn/v1).
+  WIRE_API_BASE: ${{ vars.WIRE_API_BASE || '' }}
   APP_DIR: /opt/sdy
   STACK: sdy
 
@@ -239,10 +240,8 @@ jobs:
           PUSH_TOKEN_ENCRYPTION_KEY: ${{ secrets.PUSH_TOKEN_ENCRYPTION_KEY }}
           APNS_KEY: ${{ secrets.APNS_KEY }}
           APNS_KEY_ID: ${{ secrets.APNS_KEY_ID }}
-          QPAY_BASE_URL: ${{ env.QPAY_BASE_URL }}
-          QPAY_CLIENT_ID: ${{ secrets.QPAY_CLIENT_ID }}
-          QPAY_CLIENT_SECRET: ${{ secrets.QPAY_CLIENT_SECRET }}
-          QPAY_INVOICE_CODE: ${{ secrets.QPAY_INVOICE_CODE }}
+          WIRE_API_BASE: ${{ env.WIRE_API_BASE }}
+          WIRE_SECRET_KEY: ${{ secrets.WIRE_SECRET_KEY }}
           APP_DIR: ${{ env.APP_DIR }}
           STACK: ${{ env.STACK }}
         with:
@@ -251,7 +250,7 @@ jobs:
           port: ${{ secrets.DEPLOY_PORT || 22 }}
           key: ${{ secrets.DEPLOY_SSH_KEY }}
           command_timeout: 20m
-          envs: IMAGE_TAG,REGISTRY_USER,REGISTRY_TOKEN,REPO,POSTGRES_PASSWORD,SSO_DEFAULT_CLIENT_SECRET,INTEGRATION_ENCRYPTION_KEY,GEMINI_API_KEY,EID_RP_UUID,EID_RP_SECRET,GEREGE_CORE_TOKEN,GOOGLE_LOGIN_CLIENT_ID,GOOGLE_LOGIN_CLIENT_SECRET,GOOGLE_LOGIN_TENANT,GOOGLE_LOGIN_ALLOWED_DOMAINS,PUBLIC_ORIGIN,CONTROL_PLANE_HOST,DEMO_MODE,PLATFORM_ACCESS_MODE,EID_MOCK_MODE,EID_APP_CALLBACKS,EID_ALLOW_UNBOUND_BEARER,LEGAL_CONTACT_EMAIL,EID_BASE_URL,REDIS_URL,APPLE_TEAM_ID,ANDROID_CERT_SHA256,PUSH_TOKEN_ENCRYPTION_KEY,APNS_KEY,APNS_KEY_ID,QPAY_BASE_URL,QPAY_CLIENT_ID,QPAY_CLIENT_SECRET,QPAY_INVOICE_CODE,APP_DIR,STACK
+          envs: IMAGE_TAG,REGISTRY_USER,REGISTRY_TOKEN,REPO,POSTGRES_PASSWORD,SSO_DEFAULT_CLIENT_SECRET,INTEGRATION_ENCRYPTION_KEY,GEMINI_API_KEY,EID_RP_UUID,EID_RP_SECRET,GEREGE_CORE_TOKEN,GOOGLE_LOGIN_CLIENT_ID,GOOGLE_LOGIN_CLIENT_SECRET,GOOGLE_LOGIN_TENANT,GOOGLE_LOGIN_ALLOWED_DOMAINS,PUBLIC_ORIGIN,CONTROL_PLANE_HOST,DEMO_MODE,PLATFORM_ACCESS_MODE,EID_MOCK_MODE,EID_APP_CALLBACKS,EID_ALLOW_UNBOUND_BEARER,LEGAL_CONTACT_EMAIL,EID_BASE_URL,REDIS_URL,APPLE_TEAM_ID,ANDROID_CERT_SHA256,PUSH_TOKEN_ENCRYPTION_KEY,APNS_KEY,APNS_KEY_ID,WIRE_API_BASE,WIRE_SECRET_KEY,APP_DIR,STACK
           script: |
             set -euo pipefail
             cd "$APP_DIR"
@@ -311,10 +310,8 @@ jobs:
             APNS_KEY=${APNS_KEY}
             APNS_KEY_ID=${APNS_KEY_ID}
             APNS_TEAM_ID=${APPLE_TEAM_ID}
-            QPAY_BASE_URL=${QPAY_BASE_URL}
-            QPAY_CLIENT_ID=${QPAY_CLIENT_ID}
-            QPAY_CLIENT_SECRET=${QPAY_CLIENT_SECRET}
-            QPAY_INVOICE_CODE=${QPAY_INVOICE_CODE}
+            WIRE_API_BASE=${WIRE_API_BASE}
+            WIRE_SECRET_KEY=${WIRE_SECRET_KEY}
             # ── Социал Демократ Монголын Залуучуудын Холбооны брэнд (docs/MZH.md) ──
             BRAND_NAME=Социал Демократ Монголын Залуучуудын Холбоо
             BRAND_SHORT_NAME=SDY

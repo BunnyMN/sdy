@@ -61,13 +61,14 @@ type Module struct {
 	// background is the work started after a request answered — fetching a
 	// stamped ballot (archive_votes.go) — so a test can wait for it.
 	background sync.WaitGroup
-	// qpay takes ticket payments (payments.go); unconfigured, it refuses.
-	qpay *qpayClient
+	// wire takes ticket payments over QPay (payments.go, wire.go);
+	// unconfigured, it refuses.
+	wire *wireClient
 }
 
 // New constructs and registers the module. Called once, from apps.Bootstrap.
 func New(p nexus.Platform) *Module {
-	m := &Module{db: p.DB(), permissions: p.Permissions(), qpay: newQPay(qpayConfigFromEnv())}
+	m := &Module{db: p.DB(), permissions: p.Permissions(), wire: newWire(wireConfigFromEnv())}
 	nexus.Register(m)
 	migrations, err := fs.Sub(schema, "migrations")
 	if err != nil {

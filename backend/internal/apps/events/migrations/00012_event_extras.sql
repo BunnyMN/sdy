@@ -275,7 +275,7 @@ CREATE TABLE IF NOT EXISTS events_payments (
     event_id uuid NOT NULL REFERENCES events_events(id) ON DELETE CASCADE,
     user_id uuid NOT NULL REFERENCES registry.users(id) ON DELETE CASCADE,
     amount integer NOT NULL CHECK (amount > 0),
-    provider varchar(16) NOT NULL DEFAULT 'qpay',
+    provider varchar(16) NOT NULL DEFAULT 'wire',
     invoice_id varchar(128) NOT NULL,
     status varchar(16) NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','paid','cancelled')),
     qr_text varchar(2000) NOT NULL DEFAULT '',
