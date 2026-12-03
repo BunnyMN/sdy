@@ -521,9 +521,7 @@ private suspend fun fetchHome(app: AppModel): HomeData = coroutineScope {
         .minByOrNull { it.startDate ?: Instant.MAX }
     // Votes and task offers live on events the member takes part in that
     // are happening now or soon.
-    // Another branch's events (1.8.0) have no discussion or tasks for a guest.
     val active = mine.filter {
-        if (it.guest) return@filter false
         val start = it.startDate ?: return@filter false
         start > now.minus(Duration.ofDays(1)) && start < now.plus(Duration.ofDays(14))
     }.take(3)

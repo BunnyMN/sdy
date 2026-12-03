@@ -69,8 +69,7 @@ suspend fun APIClient.requestDeletion(reason: String) =
 // endregion
 
 // region Events
-/** Every sharing branch's events (events 1.8.0); the server's default is one's own branch. */
-suspend fun APIClient.events(): EventsResponse = get("/events?scope=all")
+suspend fun APIClient.events(): EventsResponse = get("/events")
 suspend fun APIClient.event(id: String): EventRecord = get("/events/${enc(id)}")
 suspend fun APIClient.register(id: String): ActionResult = send(HTTPMethod.POST, "/events/${enc(id)}/register")
 suspend fun APIClient.withdraw(id: String): ActionResult = send(HTTPMethod.DELETE, "/events/${enc(id)}/register")

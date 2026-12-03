@@ -49,13 +49,8 @@ class DecodingTest {
 
     @Test fun events() {
         val events = load<EventsResponse>("events").events
-        assertEquals(5, events.size)
+        assertEquals(4, events.size)
         val meeting = events[0]
-        assertEquals(false, meeting.guest)
-        // events 1.8.0: another branch's event, named.
-        val guest = events[4]
-        assertTrue(guest.guest)
-        assertEquals("Улаанбаатар хотын салбар", guest.branchName)
         assertEquals("attended", meeting.myStatus)
         assertEquals("42/60 бүртгүүлсэн · 17 ирсэн", meeting.capacityText)
         assertNotNull(meeting.startDate)

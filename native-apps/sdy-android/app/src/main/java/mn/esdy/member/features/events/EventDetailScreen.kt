@@ -101,11 +101,8 @@ fun EventDetailScreen(eventId: String) {
     // One after another, as iOS: the event, then its discussion, then its tasks.
     LaunchedEffect(eventId) {
         loader.loadIfNeeded()
-        // The discussion and tasks exist only on one's own branch's events (1.8.0).
-        if (loader.value?.guest != true) {
-            discussion.load()
-            tasks.load()
-        }
+        discussion.load()
+        tasks.load()
     }
     // The app came back from the eID app: a waiting signature is asked about at once.
     var lastTick by remember { mutableStateOf(app.resumeTick) }
@@ -166,7 +163,7 @@ fun EventDetailScreen(eventId: String) {
     InlineListScreen(
         // The title is the card's headline; the bar does not repeat it.
         title = "Арга хэмжээ",
-        onRefresh = if (event != null) ({ loader.load(); if (loader.value?.guest != true) { discussion.load(); tasks.load() } }) else null,
+        onRefresh = if (event != null) ({ loader.load(); discussion.load(); tasks.load() }) else null,
     ) {
         val error = loader.error
         when {
@@ -230,20 +227,8 @@ private fun LazyListScope.content(
     onToggleParticipants: () -> Unit,
 ) {
     item("summary") { Summary(event) }
-    if (canManage && !event.guest) item("organiser") { OrganiserSection(event, offline, onEdit, onQR) }
+    if (canManage) item("organiser") { OrganiserSection(event, offline, onEdit, onQR) }
     item("registration") { RegistrationSection(event, offline, busy, notice, onRegister, onWithdraw) }
-    if (event.guest) {
-        // Another branch's event: its discussion, tasks and participant list are that branch's own.
-        item("guest") {
-            ListSection {
-                Text(
-                    "Энэ арга хэмжээг ${event.branchName.ifEmpty { "өөр салбар" }} зохион байгуулж байна. Та бүртгүүлж, QR кодоор ирцээ бүртгүүлэн оноо авна — оноо таны салбарт тоологдоно.",
-                    style = SdyType.footnote, color = Theme.secondaryText, modifier = Modifier.padding(vertical = 12.dp),
-                )
-            }
-        }
-        return
-    }
     if (event.myStatus.isNotEmpty()) {
         item("discussion") { DiscussionSection(discussion) }
         item("tasks") { TasksSection(tasks, closed = !event.isOpen) }
@@ -270,7 +255,6 @@ private fun Summary(event: EventRecord) {
         val time = Formatters.range(event.startsAt, event.endsAt)
         DetailRow("Хэзээ", Icons.Rounded.Schedule, time)
         if (event.location.isNotEmpty()) { ListDivider(); DetailRow("Хаана", Icons.Rounded.Place, event.location) }
-        if (event.branchName.isNotEmpty()) { ListDivider(); DetailRow("Салбар", Icons.Rounded.Group, event.branchName) }
         ListDivider()
         DetailRow("Оролцогч", Icons.Rounded.Group, event.capacityText)
         val points = event.pointsValue
