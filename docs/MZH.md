@@ -358,7 +358,7 @@ QR-ээр ирцээ бүртгүүлж оноо авна. **Оноо гишүү
 
 - **API.** `GET /api/v1/events?scope=all` — өөрийн ба бүх хуваалцсан салбарын арга хэмжээ. Анхдагч (scope-гүй
   эсвэл `scope=branch`) нь өмнөх шигээ зөвхөн өөрийн салбар — App Store-д байгаа хуучин апп зочны арга хэмжээг
-  мэдэхгүй тул. Шинэ вэб, iOS, Android `scope=all` илгээнэ. `Event`-д `branch_id`, `branch_name`, `guest`;
+  мэдэхгүй тул. Шинэ вэб ба iOS `scope=all` илгээнэ; Android-ийн дэмжлэг дараа (`feat/shared-events-android` салбарт бэлэн) — тэр болтол Android өөрийн салбарынхыг л харна. `Event`-д `branch_id`, `branch_name`, `guest`;
   ирцийн мөрөнд `guest_branch`. `GET /{id}`, `POST/DELETE /{id}/register`, `POST /{id}/check-in` зочинд ажиллана;
   бусад (`/attendance`, `/motions`, `/tasks`, засах) зочинд 404. Хариу, алдааны текст өөрийн салбарынхтай ижил.
 - **Хуваалцах салбар:** `registry.tenants.membership_branch`, `kind = organisation`, түдгэлзээгүй/устгагдаагүй,
