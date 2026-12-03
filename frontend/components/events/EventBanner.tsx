@@ -30,6 +30,28 @@ export function EventBanner({ event, height = 220, rounded = true }: { event: Ev
   );
 }
 
+/**
+ * Shrinks a picture in the browser before it is sent: no side over `side`
+ * pixels, as a JPEG. A phone photo of several megabytes becomes a few hundred
+ * kilobytes — quicker on a phone network, and under any proxy's body limit.
+ * The server re-encodes it anyway; this only spares the upload.
+ */
+async function shrink(file: File, side = 1600): Promise<Blob> {
+  if (typeof createImageBitmap !== "function") return file;
+  let bitmap: ImageBitmap;
+  try { bitmap = await createImageBitmap(file); } catch { return file; }
+  const scale = Math.min(1, side / Math.max(bitmap.width, bitmap.height));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.round(bitmap.width * scale);
+  canvas.height = Math.round(bitmap.height * scale);
+  const g = canvas.getContext("2d");
+  if (!g) return file;
+  g.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  bitmap.close();
+  const blob = await new Promise<Blob | null>((done) => canvas.toBlob(done, "image/jpeg", 0.88));
+  return blob ?? file;
+}
+
 /** The organiser's control: add, replace or remove the picture. */
 export function EventBannerEditor({ event, onChanged }: { event: EventRecord; onChanged: () => void }) {
   const { t } = useI18n();
@@ -42,7 +64,7 @@ export function EventBannerEditor({ event, onChanged }: { event: EventRecord; on
   async function upload(file: File) {
     setBusy(true); setFailed("");
     try {
-      await extrasApi.uploadBanner(event.id, file);
+      await extrasApi.uploadBanner(event.id, await shrink(file));
       onChanged();
     } catch (err: unknown) {
       setFailed(errorMessage(err));

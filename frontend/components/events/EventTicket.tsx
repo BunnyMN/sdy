@@ -48,6 +48,8 @@ export default function EventTicket({ event, onPaid }: { event: EventRecord; onP
       await onPaid();
     } catch (err: unknown) {
       setBuyFailed(errorMessage(err));
+      // Full or closed meanwhile: show the event as it is now.
+      await onPaid();
     } finally {
       setBuying(false);
     }

@@ -269,8 +269,8 @@ export function bannerUrl(eventID: string, version: number): string {
 }
 
 export const extrasApi = {
-  uploadBanner: (eventID: string, file: File) =>
-    request<{ banner_version: number }>(`${one(eventID)}/banner`, { method: "PUT", body: file, headers: { "Content-Type": file.type || "image/jpeg" } }),
+  uploadBanner: (eventID: string, picture: Blob) =>
+    request<{ banner_version: number }>(`${one(eventID)}/banner`, { method: "PUT", body: picture, headers: { "Content-Type": picture.type || "image/jpeg" } }),
   removeBanner: (eventID: string) =>
     request<{ banner_version: number }>(`${one(eventID)}/banner`, { method: "DELETE" }),
   payments: (eventID: string) =>

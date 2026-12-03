@@ -90,3 +90,18 @@ func TestEventBanner(t *testing.T) {
 	}
 	status(t, f.upload("GET", e.ID, nil, f.host, f.member, false), http.StatusNotFound)
 }
+
+// A 16-bit PNG decodes at 8 bytes a pixel: refused from its header.
+func TestBanner16BitPNGIsRefused(t *testing.T) {
+	img := image.NewNRGBA64(image.Rect(0, 0, 400, 300))
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, img); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := normaliseBanner(buf.Bytes()); err == nil {
+		t.Fatal("a 16-bit PNG was accepted")
+	}
+	if _, err := normaliseBanner(picture(t, 400, 300, true)); err != nil {
+		t.Fatalf("an 8-bit PNG was refused: %v", err)
+	}
+}

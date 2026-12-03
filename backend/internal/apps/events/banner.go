@@ -17,6 +17,7 @@ import (
 	"bytes"
 	"errors"
 	"image"
+	"image/color"
 	"image/jpeg"
 	_ "image/png" // a banner may arrive as a PNG
 	"io"
@@ -33,6 +34,7 @@ const (
 	maxBannerBytes = 8 << 20
 	// maxBannerPixels refuses, from the header alone, pictures whose decoded
 	// frame would be a memory problem (4 bytes a pixel): 24 MP is ~96 MB.
+	// 16-bit PNGs (8 bytes a pixel) are refused outright, below.
 	maxBannerPixels = 24_000_000
 	minBannerSide   = 200
 	bannerSide      = 1600
@@ -49,6 +51,11 @@ func normaliseBanner(raw []byte) ([]byte, error) {
 		return nil, errNotABanner
 	}
 	if cfg.Width < minBannerSide || cfg.Height < minBannerSide || cfg.Width*cfg.Height > maxBannerPixels {
+		return nil, errNotABanner
+	}
+	switch cfg.ColorModel {
+	case color.RGBA64Model, color.NRGBA64Model, color.Gray16Model:
+		// Twice the memory a pixel; no camera or poster needs it.
 		return nil, errNotABanner
 	}
 	src, _, err := image.Decode(bytes.NewReader(raw))
@@ -83,14 +90,17 @@ func (m *Module) putBanner(w http.ResponseWriter, r *http.Request) {
 		eventError(w, err)
 		return
 	}
-	raw, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxBannerBytes))
-	if err != nil {
-		nexus.Error(w, http.StatusRequestEntityTooLarge, "the picture is larger than 8 MB")
-		return
-	}
+	// The slot is taken before the body is read, so concurrent uploads hold
+	// at most two bodies and two frames at once.
 	select {
 	case bannerDecodeSlots <- struct{}{}:
 	case <-r.Context().Done():
+		return
+	}
+	raw, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxBannerBytes))
+	if err != nil {
+		<-bannerDecodeSlots
+		nexus.Error(w, http.StatusRequestEntityTooLarge, "the picture is larger than 8 MB")
 		return
 	}
 	picture, err := normaliseBanner(raw)

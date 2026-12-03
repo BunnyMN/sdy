@@ -52,7 +52,9 @@ struct EventBanner: View {
             if !Task.isCancelled { failed = true }
             return
         }
-        BannerCache.shared.setObject(picture, forKey: key, cost: data.count)
+        // Cost is the drawn bitmap, not the compressed file.
+        let pixels = Int(picture.size.width * picture.scale * picture.size.height * picture.scale)
+        BannerCache.shared.setObject(picture, forKey: key, cost: max(pixels * 4, data.count))
         withAnimation(.easeOut(duration: 0.2)) { image = picture }
     }
 }
