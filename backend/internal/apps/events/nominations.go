@@ -257,11 +257,19 @@ func (m *Module) saveNomination(w http.ResponseWriter, r *http.Request, nominati
 			return
 		}
 	} else {
+		// The row lock first: a vote takes it FOR SHARE, so none can land
+		// between this check and the nominee replacement below.
+		if err := tx.QueryRow(r.Context(), `SELECT id::text FROM events_nominations
+			WHERE tenant_id=$1 AND event_id=$2 AND id=$3 FOR UPDATE`, claims.WorkspaceID, id, nominationID).Scan(new(string)); err != nil {
+			if noRows(err) {
+				nexus.Error(w, http.StatusNotFound, "no such nomination")
+				return
+			}
+			nexus.Error(w, http.StatusInternalServerError, "could not save the nomination")
+			return
+		}
 		var voted bool
-		err := tx.QueryRow(r.Context(), `SELECT EXISTS (SELECT 1 FROM events_nominations n
-			WHERE n.tenant_id=$1 AND n.event_id=$2 AND n.id=$3), workspace.events_nomination_has_votes($3)`,
-			claims.WorkspaceID, id, nominationID).Scan(new(bool), &voted)
-		if err != nil {
+		if err := tx.QueryRow(r.Context(), `SELECT workspace.events_nomination_has_votes($1)`, nominationID).Scan(&voted); err != nil {
 			nexus.Error(w, http.StatusInternalServerError, "could not save the nomination")
 			return
 		}
@@ -310,8 +318,23 @@ func (m *Module) deleteNomination(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id, nominationID := chi.URLParam(r, "id"), chi.URLParam(r, "nominationID")
+	tx, err := m.db.Begin(r.Context())
+	if err != nil {
+		nexus.Error(w, http.StatusInternalServerError, "could not delete the nomination")
+		return
+	}
+	defer func() { _ = tx.Rollback(r.Context()) }()
+	if err := tx.QueryRow(r.Context(), `SELECT id::text FROM events_nominations
+		WHERE tenant_id=$1 AND event_id=$2 AND id=$3 FOR UPDATE`, claims.WorkspaceID, id, nominationID).Scan(new(string)); err != nil {
+		if noRows(err) {
+			nexus.Error(w, http.StatusNotFound, "no such nomination")
+			return
+		}
+		nexus.Error(w, http.StatusInternalServerError, "could not delete the nomination")
+		return
+	}
 	var voted bool
-	if err := m.db.QueryRow(r.Context(), `SELECT workspace.events_nomination_has_votes($1)`, nominationID).Scan(&voted); err != nil {
+	if err := tx.QueryRow(r.Context(), `SELECT workspace.events_nomination_has_votes($1)`, nominationID).Scan(&voted); err != nil {
 		nexus.Error(w, http.StatusInternalServerError, "could not delete the nomination")
 		return
 	}
@@ -319,14 +342,13 @@ func (m *Module) deleteNomination(w http.ResponseWriter, r *http.Request) {
 		nexus.Error(w, http.StatusConflict, "votes have been cast; close the nomination instead")
 		return
 	}
-	tag, err := m.db.Exec(r.Context(), `DELETE FROM events_nominations WHERE tenant_id=$1 AND event_id=$2 AND id=$3`,
-		claims.WorkspaceID, id, nominationID)
-	if err != nil {
+	if _, err := tx.Exec(r.Context(), `DELETE FROM events_nominations WHERE tenant_id=$1 AND event_id=$2 AND id=$3`,
+		claims.WorkspaceID, id, nominationID); err != nil {
 		nexus.Error(w, http.StatusInternalServerError, "could not delete the nomination")
 		return
 	}
-	if tag.RowsAffected() == 0 {
-		nexus.Error(w, http.StatusNotFound, "no such nomination")
+	if err := tx.Commit(r.Context()); err != nil {
+		nexus.Error(w, http.StatusInternalServerError, "could not delete the nomination")
 		return
 	}
 	nexus.Audit(r.Context(), claims.WorkspaceID, claims.UserID, "events.nomination.delete", id, map[string]any{"nomination_id": nominationID})
@@ -352,7 +374,7 @@ func (m *Module) voteNomination(w http.ResponseWriter, r *http.Request) {
 	}
 	in.NomineeID = nominee
 	var result string
-	if err := m.db.QueryRow(r.Context(), `SELECT workspace.events_nomination_vote($1::uuid, $2::uuid)`, nominationID, in.NomineeID).Scan(&result); err != nil {
+	if err := m.db.QueryRow(r.Context(), `SELECT workspace.events_nomination_vote($1::uuid, $2::uuid, $3::uuid)`, chi.URLParam(r, "id"), nominationID, in.NomineeID).Scan(&result); err != nil {
 		nexus.Error(w, http.StatusInternalServerError, "could not record the vote")
 		return
 	}

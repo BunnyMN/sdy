@@ -15,6 +15,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"strings"
 	"sync"
@@ -186,8 +187,9 @@ func (q *qpayClient) createInvoice(ctx context.Context, senderNo, receiver, desc
 }
 
 type qpayCheck struct {
-	Count      int     `json:"count"`
-	PaidAmount float64 `json:"paid_amount"`
+	// Numbers arrive as JSON numbers or as strings ("50000.00"); both read.
+	Count      json.RawMessage `json:"count"`
+	PaidAmount json.RawMessage `json:"paid_amount"`
 	Rows       []struct {
 		PaymentID     json.RawMessage `json:"payment_id"`
 		PaymentStatus string          `json:"payment_status"`
@@ -195,10 +197,19 @@ type qpayCheck struct {
 	} `json:"rows"`
 }
 
+// number reads a JSON number or a quoted number; anything else is 0.
+func number(raw json.RawMessage) float64 {
+	var v float64
+	if _, err := fmt.Sscan(strings.Trim(strings.TrimSpace(string(raw)), `"`), &v); err != nil {
+		return 0
+	}
+	return v
+}
+
 // paid reports whether QPay records at least amount paid against the invoice,
-// and one of its payment ids.
+// and one of its payment ids. It needs a PAID row with an id: a bare
+// paid_amount without one is not taken as payment.
 func (c qpayCheck) paid(amount int) (bool, string) {
-	total := c.PaidAmount
 	id := ""
 	sum := 0.0
 	for _, row := range c.Rows {
@@ -206,18 +217,20 @@ func (c qpayCheck) paid(amount int) (bool, string) {
 			continue
 		}
 		if id == "" {
-			id = strings.Trim(string(row.PaymentID), `"`)
+			id = strings.Trim(strings.TrimSpace(string(row.PaymentID)), `"`)
 		}
-		var v float64
-		raw := strings.Trim(string(row.PaymentAmount), `"`)
-		if _, err := fmt.Sscan(raw, &v); err == nil {
-			sum += v
-		}
+		sum += number(row.PaymentAmount)
 	}
+	total := number(c.PaidAmount)
 	if sum > total {
 		total = sum
 	}
-	return id != "" && total+0.001 >= float64(amount), id
+	return id != "" && id != "null" && total+0.001 >= float64(amount), id
+}
+
+// cancelInvoice withdraws an unpaid invoice so it can no longer be paid.
+func (q *qpayClient) cancelInvoice(ctx context.Context, invoiceID string) error {
+	return q.authorised(ctx, http.MethodDelete, "/v2/invoice/"+url.PathEscape(invoiceID), nil, nil)
 }
 
 func (q *qpayClient) checkInvoice(ctx context.Context, invoiceID string) (qpayCheck, error) {

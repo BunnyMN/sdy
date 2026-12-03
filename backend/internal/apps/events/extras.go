@@ -15,6 +15,7 @@ package events
 // An empty agenda, an empty link, a zero price and no raffle range mean off.
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -135,12 +136,21 @@ func (m *Module) updateExtras(w http.ResponseWriter, r *http.Request) {
 		nexus.Error(w, http.StatusInternalServerError, "could not update the event")
 		return
 	}
+	// Those already confirmed get their numbers now, in the order they came.
+	given := 0
+	if in.RaffleFrom != nil {
+		if given, err = assignMissingRaffleNumbers(r.Context(), tx, claims.WorkspaceID, id, *in.RaffleFrom, *in.RaffleTo); err != nil {
+			nexus.Error(w, http.StatusInternalServerError, "could not update the event")
+			return
+		}
+	}
 	if err := tx.Commit(r.Context()); err != nil {
 		nexus.Error(w, http.StatusInternalServerError, "could not update the event")
 		return
 	}
 	nexus.Audit(r.Context(), claims.WorkspaceID, claims.UserID, "events.extras", id, map[string]any{
-		"agenda_items": len(in.Agenda), "photos": in.PhotosURL != "", "ticket_price": in.TicketPrice,
+		"raffle_numbers_given": given,
+		"agenda_items":         len(in.Agenda), "photos": in.PhotosURL != "", "ticket_price": in.TicketPrice,
 		"raffle_from": in.RaffleFrom, "raffle_to": in.RaffleTo,
 	})
 	e, err := m.loadEvent(r.Context(), claims.WorkspaceID, claims.UserID, id)
@@ -149,6 +159,29 @@ func (m *Module) updateExtras(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	nexus.JSON(w, http.StatusOK, e)
+}
+
+// assignMissingRaffleNumbers gives the next free numbers of the range to the
+// attendees confirmed before the raffle was switched on, by when they came.
+// The caller holds the event lock.
+func assignMissingRaffleNumbers(ctx context.Context, tx pgx.Tx, tenantID, eventID string, from, to int) (int, error) {
+	tag, err := tx.Exec(ctx, `
+		WITH waiting AS (
+		    SELECT id, row_number() OVER (ORDER BY checked_at NULLS LAST, registered_at, id) AS rn
+		      FROM events_attendance
+		     WHERE tenant_id=$1 AND event_id=$2 AND status='attended' AND raffle_number IS NULL
+		), free AS (
+		    SELECT n, row_number() OVER (ORDER BY n) AS rn
+		      FROM generate_series($3::int, $4::int) n
+		     WHERE NOT EXISTS (SELECT 1 FROM events_attendance a WHERE a.event_id=$2 AND a.raffle_number=n)
+		)
+		UPDATE events_attendance a SET raffle_number = free.n
+		  FROM waiting JOIN free ON free.rn = waiting.rn
+		 WHERE a.id = waiting.id`, tenantID, eventID, from, to)
+	if err != nil {
+		return 0, err
+	}
+	return int(tag.RowsAffected()), nil
 }
 
 // ErrRaffleNumbersGiven: the new range would orphan numbers already handed out.

@@ -277,6 +277,7 @@ TRACE /metrics
 [app] GET /api/v1/events/{id}/motions/{motionID}/votes
 [app] GET /api/v1/events/{id}/motions/{motionID}/votes/{userID}/ballot
 [app] GET /api/v1/events/{id}/nominations
+[app] GET /api/v1/events/{id}/payments
 [app] GET /api/v1/events/{id}/raffle
 [app] GET /api/v1/events/{id}/tasks
 [app] GET /api/v1/me/dues-history
@@ -312,6 +313,7 @@ TRACE /metrics
 [app] POST /api/v1/events/{id}/nominations/{nominationID}/vote
 [app] POST /api/v1/events/{id}/pay
 [app] POST /api/v1/events/{id}/pay/check
+[app] POST /api/v1/events/{id}/payments/check
 [app] POST /api/v1/events/{id}/raffle/draw
 [app] POST /api/v1/events/{id}/register
 [app] POST /api/v1/events/{id}/tasks

@@ -56,6 +56,9 @@ func (m *Module) guestWithdraw(w http.ResponseWriter, r *http.Request, claims ne
 	switch result {
 	case "withdrawn":
 		nexus.Audit(r.Context(), claims.WorkspaceID, claims.UserID, "events.withdraw", id, map[string]any{"guest": true})
+		if e, err := m.loadSharedEvent(r.Context(), claims.WorkspaceID, claims.UserID, id); err == nil {
+			m.cancelOpenInvoices(r.Context(), e.BranchID, id, claims.UserID)
+		}
 		nexus.JSON(w, http.StatusOK, map[string]any{"status": "", "changed": true})
 	case "none":
 		nexus.JSON(w, http.StatusOK, map[string]any{"status": "", "changed": false})

@@ -182,6 +182,8 @@ func (m *Module) RegisterRoutes(r chi.Router, gate func(http.Handler) http.Handl
 			one.With(manage).Put("/attendance/{userID}/paid", m.markPaid)
 			one.With(read, nexus.RateLimit(10, 3)).Post("/pay", m.pay)
 			one.With(read, nexus.RateLimit(30, 10)).Post("/pay/check", m.checkPayment)
+			one.With(manage).Get("/payments", m.payments)
+			one.With(manage, nexus.RateLimit(10, 3)).Post("/payments/check", m.checkPayments)
 			one.With(read).Get("/raffle", m.raffle)
 			one.With(manage).Post("/raffle/draw", m.drawRaffle)
 			one.With(read).Get("/nominations", m.nominations)
@@ -727,7 +729,7 @@ func (m *Module) withdraw(w http.ResponseWriter, r *http.Request) {
 	}
 	tag, err := tx.Exec(r.Context(), `
 		DELETE FROM events_attendance
-		 WHERE tenant_id = $1::uuid AND event_id = $2::uuid AND user_id = $3::uuid AND status = 'registered'`,
+		 WHERE tenant_id = $1::uuid AND event_id = $2::uuid AND user_id = $3::uuid AND status = 'registered' AND paid_at IS NULL`,
 		claims.WorkspaceID, id, claims.UserID)
 	if err != nil {
 		nexus.Error(w, http.StatusInternalServerError, "could not withdraw")
@@ -739,6 +741,8 @@ func (m *Module) withdraw(w http.ResponseWriter, r *http.Request) {
 	}
 	if tag.RowsAffected() > 0 {
 		nexus.Audit(r.Context(), claims.WorkspaceID, claims.UserID, "events.withdraw", id, nil)
+		// An unpaid ticket invoice is withdrawn with the registration.
+		m.cancelOpenInvoices(r.Context(), claims.WorkspaceID, id, claims.UserID)
 	}
 	nexus.JSON(w, http.StatusOK, map[string]any{"status": "", "changed": tag.RowsAffected() > 0})
 }

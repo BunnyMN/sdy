@@ -78,7 +78,8 @@ BEGIN
     IF mine <> 'registered' THEN RETURN 'recorded'; END IF;
     IF paid IS NOT NULL THEN RETURN 'paid'; END IF;
     DELETE FROM workspace.events_attendance
-     WHERE event_id = p_event AND user_id = me AND tenant_id = ev.tenant_id AND status = 'registered';
+     WHERE event_id = p_event AND user_id = me AND tenant_id = ev.tenant_id AND status = 'registered' AND paid_at IS NULL;
+    IF NOT FOUND THEN RETURN 'paid'; END IF;
     RETURN 'withdrawn';
 END
 $fn$;
@@ -177,7 +178,8 @@ CREATE POLICY shared_read ON events_nominations FOR SELECT TO gerege_nexus_tenan
 DROP POLICY IF EXISTS shared_read ON events_nominees;
 CREATE POLICY shared_read ON events_nominees FOR SELECT TO gerege_nexus_tenant
     USING (workspace.events_shared(tenant_id)
-           AND workspace.events_shared(NULLIF(current_setting('app.current_tenant', true), '')::uuid));
+           AND workspace.events_shared(NULLIF(current_setting('app.current_tenant', true), '')::uuid)
+           AND EXISTS (SELECT 1 FROM events_nominations n WHERE n.id = nomination_id AND n.status <> 'draft'));
 GRANT SELECT, INSERT, UPDATE, DELETE ON events_nominations, events_nominees TO gerege_nexus_tenant;
 -- Санал зөвхөн events_nomination_vote()-оор; хэн юу өгснийг tenant role уншихгүй.
 REVOKE ALL ON events_nomination_votes FROM gerege_nexus_tenant;
@@ -186,7 +188,7 @@ REVOKE ALL ON events_nomination_votes FROM gerege_nexus_tenant;
 -- арга хэмжээ дуудагчид харагдах (өөрийн эсвэл хуваалцсан салбар). Нэг удаа;
 -- дахин дуудвал өөрчлөхгүй, анхны сонголтыг буцаана.
 -- +goose StatementBegin
-CREATE OR REPLACE FUNCTION workspace.events_nomination_vote(p_nomination uuid, p_nominee uuid)
+CREATE OR REPLACE FUNCTION workspace.events_nomination_vote(p_event uuid, p_nomination uuid, p_nominee uuid)
 RETURNS text
 LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,workspace,registry AS $fn$
 DECLARE me uuid := NULLIF(current_setting('app.current_user', true), '')::uuid;
@@ -195,10 +197,12 @@ DECLARE me uuid := NULLIF(current_setting('app.current_user', true), '')::uuid;
 BEGIN
     IF me IS NULL THEN RETURN 'not_found'; END IF;
     SELECT * INTO nom FROM workspace.events_nominations WHERE id = p_nomination FOR SHARE;
-    IF NOT FOUND OR nom.status = 'draft' OR NOT workspace.events_visible_tenant(nom.tenant_id) THEN
+    IF NOT FOUND OR nom.event_id <> p_event OR nom.status = 'draft' OR NOT workspace.events_visible_tenant(nom.tenant_id) THEN
         RETURN 'not_found';
     END IF;
-    IF nom.status <> 'open' THEN RETURN 'closed'; END IF;
+    IF nom.status <> 'open' OR EXISTS (SELECT 1 FROM workspace.events_events e WHERE e.id = p_event AND e.status = 'cancelled') THEN
+        RETURN 'closed';
+    END IF;
     IF NOT EXISTS (SELECT 1 FROM workspace.events_nominees n WHERE n.id = p_nominee AND n.nomination_id = p_nomination) THEN
         RETURN 'no_nominee';
     END IF;
@@ -217,8 +221,8 @@ BEGIN
 END
 $fn$;
 -- +goose StatementEnd
-REVOKE ALL ON FUNCTION workspace.events_nomination_vote(uuid, uuid) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION workspace.events_nomination_vote(uuid, uuid) TO gerege_nexus_tenant;
+REVOKE ALL ON FUNCTION workspace.events_nomination_vote(uuid, uuid, uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION workspace.events_nomination_vote(uuid, uuid, uuid) TO gerege_nexus_tenant;
 
 -- Дуудагчийн өөрийн сонголт (арга хэмжээ бүрийн бүх номинацид).
 -- +goose StatementBegin
@@ -278,6 +282,7 @@ CREATE TABLE IF NOT EXISTS events_payments (
     short_url varchar(500) NOT NULL DEFAULT '',
     urls jsonb NOT NULL DEFAULT '[]'::jsonb,
     provider_payment_id varchar(128) NOT NULL DEFAULT '',
+    refund_note varchar(200) NOT NULL DEFAULT '',
     created_at timestamptz NOT NULL DEFAULT now(),
     paid_at timestamptz,
     CONSTRAINT events_payments_invoice UNIQUE (provider, invoice_id)
@@ -285,18 +290,37 @@ CREATE TABLE IF NOT EXISTS events_payments (
 CREATE INDEX IF NOT EXISTS idx_events_payments_person ON events_payments (event_id, user_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_events_payments_tenant ON events_payments (tenant_id);
 CREATE INDEX IF NOT EXISTS idx_events_payments_user ON events_payments (user_id);
-CREATE UNIQUE INDEX IF NOT EXISTS idx_events_payments_one_paid ON events_payments (event_id, user_id) WHERE status = 'paid';
+-- Нэг хүн хоёр удаа төлж болно (хоёр нэхэмжлэх зэрэг төлсөн): хоёр дахь нь ч «paid»
+-- болж бүртгэгдэнэ — зохион байгуулагч төлбөрийн жагсаалтаас буцаан олголтыг харна.
+-- refund_note нь registration-гүй (цуцалсны дараа төлсөн) эсвэл давхар төлбөрийг тэмдэглэнэ.
 ALTER TABLE events_payments ENABLE ROW LEVEL SECURITY;
 ALTER TABLE events_payments FORCE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS tenant_isolation ON events_payments;
 CREATE POLICY tenant_isolation ON events_payments TO gerege_nexus_tenant
     USING (tenant_id = NULLIF(current_setting('app.current_tenant', true), '')::uuid)
     WITH CHECK (tenant_id = NULLIF(current_setting('app.current_tenant', true), '')::uuid);
+-- Төлбөрийн жагсаалтад төлөгчийн нэр, и-мэйл: бүртгэлээ цуцалсан зочин ч (буцаан
+-- олгохын тулд). Зөвхөн дуудагчийн салбарт төлбөрийн мөртэй хүнийх.
+-- +goose StatementBegin
+CREATE OR REPLACE FUNCTION workspace.events_payer_contact(p_event uuid, p_user uuid,
+    OUT name text, OUT email text)
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog,workspace,registry AS $fn$
+    SELECT u.name::text, u.email::text
+      FROM registry.users u
+     WHERE u.id = p_user
+       AND EXISTS (SELECT 1 FROM workspace.events_payments p
+                    WHERE p.event_id = p_event AND p.user_id = p_user
+                      AND p.tenant_id = NULLIF(current_setting('app.current_tenant', true), '')::uuid)
+$fn$;
+-- +goose StatementEnd
+REVOKE ALL ON FUNCTION workspace.events_payer_contact(uuid, uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION workspace.events_payer_contact(uuid, uuid) TO gerege_nexus_tenant;
 -- Зохион байгуулагч өөрийн арга хэмжээний төлбөрийг уншина; бичих нь зөвхөн сервер.
 GRANT SELECT ON events_payments TO gerege_nexus_tenant;
 REVOKE INSERT, UPDATE, DELETE ON events_payments FROM gerege_nexus_tenant;
 
 -- +goose Down
+DROP FUNCTION IF EXISTS workspace.events_payer_contact(uuid, uuid);
 -- events_guest_withdraw-ийг 00011-ийн хэлбэрт буцаана.
 -- +goose StatementBegin
 CREATE OR REPLACE FUNCTION workspace.events_guest_withdraw(p_event uuid) RETURNS text
@@ -321,7 +345,7 @@ DROP TABLE IF EXISTS events_payments;
 DROP FUNCTION IF EXISTS workspace.events_nomination_tally(uuid);
 DROP FUNCTION IF EXISTS workspace.events_nomination_has_votes(uuid);
 DROP FUNCTION IF EXISTS workspace.events_my_nomination_votes(uuid);
-DROP FUNCTION IF EXISTS workspace.events_nomination_vote(uuid, uuid);
+DROP FUNCTION IF EXISTS workspace.events_nomination_vote(uuid, uuid, uuid);
 DROP TABLE IF EXISTS events_nomination_votes;
 DROP TABLE IF EXISTS events_nominees;
 DROP TABLE IF EXISTS events_nominations;
