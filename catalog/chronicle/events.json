@@ -2,6 +2,22 @@
   "app_id": "mn.sdy.events",
   "entries": [
     {
+      "version": "1.10.0",
+      "released_at": "2026-12-04",
+      "kind": "feature",
+      "summary": {
+        "mn": "Арга хэмжээний баннер зураг: зохион байгуулагч оруулна, апп болон вэбийн жагсаалт, дэлгэрэнгүйд харагдана.",
+        "en": "Event pictures: organisers add one, shown on the event's card and page in the apps and on the web."
+      },
+      "details": {
+        "mn": "JPEG эсвэл PNG, 8 MB хүртэл. Сервер зургийг дахин JPEG болгож (EXIF, GPS байхгүй) урт талыг 1600px хүртэл багасгана. Зураг тайрагдахгүй — бүдгэрүүлсэн дэвсгэр дээр бүтнээр нь харуулна. Хуваалцсан салбарын гишүүд ч харна.",
+        "en": "JPEG or PNG up to 8 MB. The server re-encodes it as a JPEG (no EXIF, no GPS) no larger than 1600 px on its long side. It is never cropped: shown whole over a blurred copy of itself. Members of sharing branches see it too."
+      },
+      "authors": [
+        "sdy"
+      ]
+    },
+    {
       "version": "1.9.1",
       "released_at": "2026-12-04",
       "kind": "feature",

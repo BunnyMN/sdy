@@ -166,6 +166,19 @@ struct EventRow: View {
     let event: EventRecord
 
     var body: some View {
+        VStack(spacing: 0) {
+            if event.hasBanner {
+                EventBanner(eventID: event.id, version: event.bannerVersion, height: 150)
+            }
+            row
+        }
+        .background(Theme.card, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).strokeBorder(.white.opacity(0.06), lineWidth: 1))
+        .accessibilityElement(children: .combine)
+    }
+
+    private var row: some View {
         HStack(alignment: .top, spacing: 14) {
             VStack(spacing: 2) {
                 Text(day).font(.system(size: 22, weight: .bold, design: .rounded)).foregroundStyle(.black)
@@ -209,9 +222,6 @@ struct EventRow: View {
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.card, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).strokeBorder(.white.opacity(0.06), lineWidth: 1))
-        .accessibilityElement(children: .combine)
     }
 
     private var date: Date? { event.startDate }

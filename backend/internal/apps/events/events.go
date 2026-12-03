@@ -80,7 +80,7 @@ func New(p nexus.Platform) *Module {
 
 func (m *Module) ID() string      { return ID }
 func (m *Module) Name() string    { return "Events" }
-func (m *Module) Version() string { return "1.9.1" }
+func (m *Module) Version() string { return "1.10.0" }
 
 func (m *Module) Dependencies() []nexus.Dependency { return nil }
 
@@ -179,6 +179,9 @@ func (m *Module) RegisterRoutes(r chi.Router, gate func(http.Handler) http.Handl
 
 			// Extras (1.9.0): programme, photos, tickets, seats, raffle, nominations.
 			one.With(manage).Put("/extras", m.updateExtras)
+			one.With(manage).Put("/banner", m.putBanner)
+			one.With(manage).Delete("/banner", m.deleteBanner)
+			one.With(read).Get("/banner", m.banner)
 			one.With(manage).Put("/attendance/{userID}/seat", m.setSeat)
 			one.With(manage).Put("/attendance/{userID}/paid", m.markPaid)
 			one.With(read, perPerson(20, 6)).Post("/pay", m.pay)
@@ -272,6 +275,9 @@ type Event struct {
 	MySeat         string       `json:"my_seat"`
 	MyRaffleNumber *int         `json:"my_raffle_number"`
 	MyPaid         bool         `json:"my_paid"`
+	// BannerVersion names the event's picture (banner.go): 0 when there is
+	// none; clients fetch /events/{id}/banner?v=<it>.
+	BannerVersion int64 `json:"banner_version"`
 }
 
 type Participant struct {
@@ -376,7 +382,8 @@ const eventSelect = `
 	       e.vote_points, e.tenant_id::text, COALESCE(workspace.events_branch_name(e.tenant_id), ''),
 	       e.tenant_id <> $1::uuid, c.members_attended,
 	       e.agenda, e.photos_url, e.ticket_price, e.raffle_from, e.raffle_to,
-	       COALESCE(mine.seat, ''), mine.raffle_number, mine.paid_at IS NOT NULL
+	       COALESCE(mine.seat, ''), mine.raffle_number, mine.paid_at IS NOT NULL,
+	       COALESCE((SELECT floor(extract(epoch FROM b.updated_at) * 1000)::bigint FROM events_banners b WHERE b.event_id = e.id), 0)
 	  FROM events_events e
 	 CROSS JOIN LATERAL workspace.events_counts(e.id) c
 	  LEFT JOIN LATERAL (SELECT a.seat, a.raffle_number, a.paid_at FROM events_attendance a
@@ -400,7 +407,7 @@ func scanEvent(row pgx.Row) (Event, error) {
 		&e.Status, &e.CreatedBy, &created, &e.Registered, &e.Attended, &e.MyStatus, &e.PointsValue,
 		&e.VotePoints, &e.BranchID, &e.BranchName, &e.Guest, &e.MembersAttended,
 		&e.Agenda, &e.PhotosURL, &e.TicketPrice, &e.RaffleFrom, &e.RaffleTo,
-		&e.MySeat, &e.MyRaffleNumber, &e.MyPaid); err != nil {
+		&e.MySeat, &e.MyRaffleNumber, &e.MyPaid, &e.BannerVersion); err != nil {
 		return e, err
 	}
 	if e.Agenda == nil {

@@ -13,7 +13,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { QRCodeSVG } from "qrcode.react";
 import { Armchair, CreditCard, ExternalLink, RefreshCw, Ticket, X } from "lucide-react";
 
-import { extrasApi, type EventRecord, type TicketPayment } from "@/lib/api/events";
+import { eventsApi, extrasApi, type EventRecord, type TicketPayment } from "@/lib/api/events";
 import { useI18n } from "@/lib/i18n";
 import { useErrorMessage } from "@/lib/useErrorMessage";
 import { formatMoney } from "@/lib/datetime";
@@ -30,8 +30,30 @@ export function hasTicketCard(event: EventRecord): boolean {
 
 export default function EventTicket({ event, onPaid }: { event: EventRecord; onPaid: () => Promise<void> | void }) {
   const { t } = useI18n();
+  const errorMessage = useErrorMessage();
   const price = event.ticket_price ?? 0;
   const [paying, setPaying] = useState(false);
+  const [buying, setBuying] = useState(false);
+  const [buyFailed, setBuyFailed] = useState("");
+  const full = event.capacity != null && event.registered >= event.capacity;
+  const canBuy = price > 0 && !event.my_status && event.status === "planned" && !full;
+
+  // «Тасалбар авах»: registering and paying in one tap — the registration
+  // first (the invoice needs it), then the payment panel opens.
+  async function buy() {
+    setBuying(true); setBuyFailed("");
+    try {
+      await eventsApi.register(event.id);
+      setPaying(true);
+      await onPaid();
+    } catch (err: unknown) {
+      setBuyFailed(errorMessage(err));
+      // Full or closed meanwhile: show the event as it is now.
+      await onPaid();
+    } finally {
+      setBuying(false);
+    }
+  }
 
   return (
     <Panel className="p-4 space-y-3">
@@ -46,7 +68,14 @@ export default function EventTicket({ event, onPaid }: { event: EventRecord; onP
           </button>
         )}
       </div>}
-      {price > 0 && !event.my_paid && !event.my_status && <p className="text-sm text-muted">{t("events.ticket.register_first")}</p>}
+      {canBuy && !paying && (
+        <button type="button" disabled={buying} onClick={() => void buy()}
+          className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-lg bg-accent px-4 text-base font-semibold text-on-accent disabled:opacity-50">
+          <Ticket aria-hidden="true" className="h-5 w-5" />{t("events.ticket.buy", { price: formatMoney(price) })}
+        </button>
+      )}
+      {buyFailed && <ErrorNote>{buyFailed}</ErrorNote>}
+      {price > 0 && !event.my_paid && !event.my_status && !canBuy && <p className="text-sm text-muted">{t("events.ticket.register_first")}</p>}
       {paying && !event.my_paid && <PaymentPanel eventID={event.id} onClose={() => setPaying(false)} onPaid={async () => { setPaying(false); await onPaid(); }} />}
 
       {event.my_seat && <p className="flex items-center gap-2 text-base font-semibold text-foreground">

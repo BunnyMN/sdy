@@ -1,7 +1,7 @@
 {
   "id": "mn.sdy.events",
   "name": "Events",
-  "version": "1.9.1",
+  "version": "1.10.0",
   "platform": ">=1.0.0",
   "order": 10,
   "publisher": "sdy",

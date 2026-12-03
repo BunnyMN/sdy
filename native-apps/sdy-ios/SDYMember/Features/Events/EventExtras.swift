@@ -9,9 +9,11 @@ import SwiftUI
 
 struct TicketSection: View {
     let event: EventRecord
+    /// Shared with «Тасалбар авах» in the registration section, which opens
+    /// the payment right after registering.
+    @Binding var paying: Bool
     var onPaid: () async -> Void
     @EnvironmentObject var app: AppModel
-    @State private var paying = false
 
     var body: some View {
         Section {
@@ -32,7 +34,7 @@ struct TicketSection: View {
                     .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
                     .disabled(app.isOffline || event.status == "cancelled")
                 } else {
-                    Text("Эхлээд бүртгүүлээд дараа нь тасалбараа төлнө.").font(.footnote).foregroundStyle(.secondary)
+                    Text("Дээрх «Тасалбар авах» товчоор бүртгүүлж, QPay-ээр төлнө.").font(.footnote).foregroundStyle(.secondary)
                 }
             }
             if !event.mySeat.isEmpty {

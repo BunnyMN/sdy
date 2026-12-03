@@ -78,6 +78,10 @@ extension APIClient {
     func withdraw(_ id: String) async throws -> ActionResult { try await send(.delete, "/events/\(enc(id))/register") }
     func participants(_ id: String) async throws -> ParticipantsResponse { try await get("/events/\(enc(id))/attendance") }
     // events 1.9.0 extras: ticket, raffle, nominations.
+    /// The event's picture (events 1.10.0); the version keeps cached copies apart.
+    func eventBanner(_ id: String, version: Double) async throws -> Data {
+        try await raw(.get, "/events/\(enc(id))/banner?v=\(Int64(version))")
+    }
     func payTicket(_ id: String) async throws -> TicketPayment { try await send(.post, "/events/\(enc(id))/pay") }
     func checkTicket(_ id: String) async throws -> PaidCheck { try await send(.post, "/events/\(enc(id))/pay/check") }
     func raffle(_ id: String) async throws -> RaffleState { try await get("/events/\(enc(id))/raffle", cached: false) }

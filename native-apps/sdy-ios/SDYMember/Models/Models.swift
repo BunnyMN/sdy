@@ -295,6 +295,9 @@ struct EventRecord: Decodable, Hashable, Identifiable {
     @DefaultText var mySeat: String
     var myRaffleNumber: Int?
     @DefaultFalse var myPaid: Bool
+    /// events 1.10.0: names the event's picture; 0 when there is none.
+    @DefaultZero var bannerVersion: Double
+    var hasBanner: Bool { bannerVersion > 0 }
 
     var hasTicket: Bool { ticketPrice > 0 }
     var hasRaffle: Bool { raffleFrom != nil }

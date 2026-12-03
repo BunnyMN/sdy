@@ -19,6 +19,7 @@ import { LoadingBlock, Modal } from "@/components/ui";
 import { useErrorMessage } from "@/lib/useErrorMessage";
 import { EventForm, eventCounts, eventStatusTone, formatWhen } from "./shared";
 import { ReportedIssues } from "./ReportedIssues";
+import { EventBanner } from "@/components/events/EventBanner";
 
 export default function EventsPage() {
   const { t } = useI18n();
@@ -60,6 +61,7 @@ export default function EventsPage() {
 
   const row = (e: EventRecord) => (
     <li key={e.id}>
+      {!!e.banner_version && <Link href={`/module/events/${e.id}`} className="block px-4 pt-3" tabIndex={-1} aria-hidden="true"><EventBanner event={e} height={140} /></Link>}
       <Link href={`/module/events/${e.id}`} className="flex min-h-11 flex-wrap items-center gap-3 px-4 py-3 hover:bg-surface-2 transition">
         <span className="min-w-0 flex-1">
           <span className="flex items-center gap-2">

@@ -95,6 +95,8 @@ const KNOWN: Record<string, TranslationKey> = {
   "provide a reason (at most 500 characters)": "base.error.payment_reason",
   "this event has no ticket to pay": "base.error.ticket_none",
   "your ticket is already paid": "base.error.ticket_paid",
+  "send a JPEG or PNG picture at least 200 pixels on each side": "base.error.banner_invalid",
+  "the picture is larger than 8 MB": "base.error.banner_large",
   "this ticket was paid through QPay; refund it there": "base.error.ticket_paid_online",
   "a paid registration cannot be withdrawn; ask the organiser": "base.error.ticket_paid_withdraw",
   "register for the event before paying": "base.error.ticket_register_first",

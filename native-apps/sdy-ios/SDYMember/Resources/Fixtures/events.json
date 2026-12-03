@@ -42,7 +42,8 @@
       "raffle_to": 250,
       "my_seat": "7",
       "my_raffle_number": 214,
-      "my_paid": false
+      "my_paid": false,
+      "banner_version": 1764750000000
     },
     {
       "id": "3f6c2a10-8b1e-4c55-9a8e-1d2f3a4b5c61",
@@ -120,7 +121,8 @@
       "vote_points": 0,
       "branch_id": "t-ub",
       "branch_name": "Улаанбаатар хотын салбар",
-      "guest": true
+      "guest": true,
+      "ticket_price": 50000
     }
   ]
 }

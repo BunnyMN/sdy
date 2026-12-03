@@ -40,6 +40,9 @@ final class FixtureRouter {
         case (.get, let p) where p.count == 3 && p[0] == "events" && p[2] == "motions": return try file("motions")
         case (.get, let p) where p.count == 3 && p[0] == "events" && p[2] == "tasks": return try file("tasks")
         case (.get, let p) where p.count == 3 && p[0] == "events" && p[2] == "attendance": return try file("participants")
+        case (.get, let p) where p.count == 3 && p[0] == "events" && p[2] == "banner":
+            guard let url = Bundle.main.url(forResource: "banner", withExtension: "jpg") else { throw APIError(kind: .server(status: 404), serverMessage: "no picture", code: nil) }
+            return try Data(contentsOf: url)
         case (.get, let p) where p.count == 3 && p[0] == "events" && p[2] == "raffle": return try file("raffle")
         case (.get, let p) where p.count == 3 && p[0] == "events" && p[2] == "nominations": return try file("nominations")
         case (.post, let p) where p.count == 3 && p[0] == "events" && p[2] == "pay": return try file("pay")
