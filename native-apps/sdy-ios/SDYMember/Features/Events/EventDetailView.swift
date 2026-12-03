@@ -30,8 +30,7 @@ struct EventDetailView: View {
             .offlineBanner()
             .task {
                 await loader.loadIfNeeded()
-                await discussion.load()
-                await tasks.load()
+                await loadBranchSections()
             }
             .onChange(of: app.resumeTick) { _, _ in discussion.resume() }
             .confirmationDialog("Бүртгэлээ цуцлах уу?", isPresented: $confirmWithdraw, titleVisibility: .visible) {
@@ -90,17 +89,32 @@ struct EventDetailView: View {
                 if !event.location.isEmpty {
                     LabeledContent { Text(event.location).multilineTextAlignment(.trailing) } label: { Label("Хаана", systemImage: "mappin.and.ellipse") }
                 }
+                if !event.branchName.isEmpty {
+                    LabeledContent {
+                        Text(event.branchName).multilineTextAlignment(.trailing)
+                            .foregroundStyle(event.guest ? Theme.accent : .secondary)
+                    } label: { Label("Салбар", systemImage: "building.2") }
+                }
                 LabeledContent { Text(event.capacityText).monospacedDigit() } label: { Label("Оролцогч", systemImage: "person.2") }
                 if let points = event.pointsValue, points > 0 {
                     LabeledContent { Text(Formatters.points(points)) } label: { Label("Ирцийн оноо", systemImage: "star") }
                 }
             }
 
-            if app.can(Permission.manageEvents) { organiserSection(event) }
+            if app.can(Permission.manageEvents) && !event.guest { organiserSection(event) }
 
             registrationSection(event)
 
-            if !event.myStatus.isEmpty {
+            if event.guest {
+                // Another branch's event (1.8.0): its discussion, tasks and
+                // participant list are that branch's own.
+                Section {
+                    Label("Энэ арга хэмжээг \(event.branchName.isEmpty ? "өөр салбар" : event.branchName) зохион байгуулж байна. Та бүртгүүлж, QR кодоор ирцээ бүртгүүлэн оноо авна — оноо таны салбарт тоологдоно.",
+                          systemImage: "building.2")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+            } else if !event.myStatus.isEmpty {
                 DiscussionSection(model: discussion)
                 TasksSection(model: tasks, closed: !event.isOpen)
             } else {
@@ -108,6 +122,7 @@ struct EventDetailView: View {
                 DiscussionSection(model: discussion)
             }
 
+            if !event.guest {
             Section {
                 DisclosureGroup(isExpanded: $showParticipants) {
                     if let participants {
@@ -133,14 +148,21 @@ struct EventDetailView: View {
                     if open && participants == nil { Task { await loadParticipants() } }
                 }
             }
+            }
         }
         .listStyle(.insetGrouped)
         .silkListBackground()
         .refreshable {
             await loader.load()
-            await discussion.load()
-            await tasks.load()
+            await loadBranchSections()
         }
+    }
+
+    /// The discussion and tasks exist only on one's own branch's events.
+    private func loadBranchSections() async {
+        guard let event = loader.value, !event.guest else { return }
+        await discussion.load()
+        await tasks.load()
     }
 
     @ViewBuilder

@@ -221,7 +221,7 @@ func (m *Module) createProtocol(ctx context.Context, tx pgx.Tx, claims nexus.Use
 	payload := protocolPayload{
 		EventTitle: event.Title, EventStarts: event.StartsAt, MotionID: mo.ID, MotionTitle: mo.Title, MotionBody: mo.Body,
 		ContentHash: mo.ContentHash, ProposerName: mo.ProposerName, Result: mo.Result,
-		Yes: mo.Yes, No: mo.No, Abstain: mo.Abstain, Eligible: event.Attended,
+		Yes: mo.Yes, No: mo.No, Abstain: mo.Abstain, Eligible: event.MembersAttended,
 	}
 	if mo.OpenedAt != nil {
 		payload.OpenedAt = *mo.OpenedAt

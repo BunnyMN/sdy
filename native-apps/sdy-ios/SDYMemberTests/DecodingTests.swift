@@ -48,7 +48,11 @@ final class DecodingTests: XCTestCase {
 
     func testEvents() throws {
         let events = try load("events", as: EventsResponse.self).events
-        XCTAssertEqual(events.count, 4)
+        XCTAssertEqual(events.count, 5)
+        XCTAssertFalse(events[0].guest)
+        // events 1.8.0: another branch's event, named.
+        XCTAssertTrue(events[4].guest)
+        XCTAssertEqual(events[4].branchName, "Улаанбаатар хотын салбар")
         let meeting = events[0]
         XCTAssertEqual(meeting.myStatus, "attended")
         XCTAssertEqual(meeting.capacityText, "42/60 бүртгүүлсэн · 17 ирсэн")

@@ -201,7 +201,7 @@ func (m *Module) motions(w http.ResponseWriter, r *http.Request) {
 	nexus.JSON(w, http.StatusOK, map[string]any{
 		"motions": list,
 		// Who may vote here, and whether this installation can sign at all.
-		"eligible":       event.Attended,
+		"eligible":       event.MembersAttended,
 		"can_vote":       event.MyStatus == "attended",
 		"signing_ready":  signErr == nil && signer.Enabled(),
 		"vote_points":    event.VotePoints,

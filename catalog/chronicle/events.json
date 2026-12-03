@@ -2,6 +2,22 @@
   "app_id": "mn.sdy.events",
   "entries": [
     {
+      "version": "1.8.0",
+      "released_at": "2026-12-03",
+      "kind": "feature",
+      "summary": {
+        "mn": "Арга хэмжээ бүх салбарт нээлттэй: гишүүн өөр салбарын арга хэмжээг харж, бүртгүүлж, QR-ээр ирцээ бүртгүүлэн оноо авна — оноо өөрийн салбарт тоологдоно.",
+        "en": "Events are open across branches: a member sees another branch's events, registers and checks in with its QR code, and the points count in their own branch."
+      },
+      "details": {
+        "mn": "Жагсаалт бүх хуваалцсан салбарын арга хэмжээг салбарын нэртэй нь харуулна (scope=branch — зөвхөн өөрийн). Зочин зөвхөн бүртгүүлэх, цуцлах, QR ирц хийнэ; хэлэлцүүлэг, санал хураалт, ажил үүрэг, оролцогчдын жагсаалт зохион байгуулсан салбарынх хэвээр, санал өгөх эрхтэй тоонд зочин орохгүй. Зохион байгуулагч зочны ирцийг өөрийн гишүүнийх шиг засна; жагсаалтад зочны салбар харагдана. App Store-ын шалгалтын sandbox оролцохгүй.",
+        "en": "The list shows every sharing branch's events with the branch name (scope=branch keeps to one's own). A guest may only register, withdraw and check in; the discussion, voting, tasks and participant list stay the organising branch's, and guests do not count among those eligible to vote. Organisers correct a guest's attendance like a member's and see the guest's branch. The App Store review sandbox does not take part."
+      },
+      "authors": [
+        "sdy"
+      ]
+    },
+    {
       "version": "1.7.0",
       "released_at": "2026-11-17",
       "kind": "feature",

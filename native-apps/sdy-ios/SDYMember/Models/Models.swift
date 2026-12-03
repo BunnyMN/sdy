@@ -280,6 +280,11 @@ struct EventRecord: Decodable, Hashable, Identifiable {
     @DefaultText var myStatus: String
     var pointsValue: Double?
     var votePoints: Double?
+    /// events 1.8.0: the organising branch. A guest event is another
+    /// branch's: the member may register and check in, nothing more.
+    @DefaultText var branchId: String
+    @DefaultText var branchName: String
+    @DefaultFalse var guest: Bool
 
     var registeredCount: Int { Int(registered) }
     var attendedCount: Int { Int(attended) }
@@ -325,6 +330,8 @@ struct Participant: Decodable, Hashable, Identifiable {
     @DefaultText var name: String
     @DefaultText var email: String
     @DefaultText var status: String
+    /// events 1.8.0: the participant's own branch when they came from another.
+    @DefaultText var guestBranch: String
 }
 
 struct ParticipantsResponse: Decodable { @DefaultEmpty var participants: [Participant] }

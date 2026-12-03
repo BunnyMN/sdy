@@ -71,7 +71,8 @@ extension APIClient {
     }
 
     // MARK: Events
-    func events() async throws -> EventsResponse { try await get("/events") }
+    /// Every sharing branch's events (events 1.8.0); the server's default is one's own branch.
+    func events() async throws -> EventsResponse { try await get("/events?scope=all") }
     func event(_ id: String) async throws -> EventRecord { try await get("/events/\(enc(id))") }
     func register(_ id: String) async throws -> ActionResult { try await send(.post, "/events/\(enc(id))/register") }
     func withdraw(_ id: String) async throws -> ActionResult { try await send(.delete, "/events/\(enc(id))/register") }
