@@ -21,6 +21,16 @@ export const events = {
   "events.view.add_participant": { mn: "Оролцогч нэмэх", en: "Add a participant" },
   "events.view.upcoming": { mn: "Удахгүй болох", en: "Upcoming" },
   "events.view.past": { mn: "Өнгөрсөн", en: "Past" },
+  // 1.8.0 — every branch's events, with the organising branch.
+  "events.scope.all": { mn: "Бүх салбар", en: "All branches" },
+  "events.scope.branch": { mn: "Миний салбар", en: "My branch" },
+  "events.scope.label": { mn: "Аль салбарын", en: "Which branches" },
+  "events.guest.badge": { mn: "Өөр салбар", en: "Another branch" },
+  "events.guest.note": {
+    mn: "Энэ арга хэмжээг {branch} зохион байгуулж байна. Та бүртгүүлж, QR кодоор ирцээ бүртгүүлэн оноо авна — оноо таны салбарт тоологдоно. Хэлэлцүүлэг, ажил үүрэг нь зохион байгуулсан салбарынх.",
+    en: "{branch} organises this event. You can register and check in with its QR code to earn points, which count in your own branch. The discussion and tasks belong to the organising branch.",
+  },
+  "events.guest.from": { mn: "{branch}-аас", en: "from {branch}" },
 
   "events.field.title": { mn: "Нэр", en: "Title" },
   "events.field.description": { mn: "Тайлбар", en: "Description" },

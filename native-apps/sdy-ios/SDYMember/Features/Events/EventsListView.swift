@@ -7,9 +7,17 @@ struct EventsListView: View {
         var title: String { self == .upcoming ? "Удахгүй" : "Өнгөрсөн" }
     }
 
+    /// Every branch's events (events 1.8.0), or only one's own.
+    enum Scope: String, CaseIterable, Identifiable {
+        case all, branch
+        var id: String { rawValue }
+        var title: String { self == .all ? "Бүх салбар" : "Миний салбар" }
+    }
+
     @EnvironmentObject var app: AppModel
     @StateObject private var loader = Loader<[EventRecord]> { try await APIClient.shared.events().events }
     @State private var filter: Filter = .upcoming
+    @State private var scope: Scope = .all
     @State private var creating = false
 
     var body: some View {
@@ -49,13 +57,17 @@ struct EventsListView: View {
         let shown = filtered(events)
         FilterBar(selection: $filter)
             .rise(0)
+        if events.contains(where: \.guest) {
+            ScopeBar(selection: $scope)
+                .rise(0)
+        }
         if shown.isEmpty {
             DarkCard {
                 VStack(spacing: 10) {
                     Image(systemName: "calendar").font(.system(size: 34)).foregroundStyle(Theme.secondaryText)
                     Text(filter == .upcoming ? "Удахгүй болох арга хэмжээ алга" : "Өнгөрсөн арга хэмжээ алга")
                         .font(.headline).foregroundStyle(.white)
-                    Text(filter == .upcoming ? "Салбар шинэ арга хэмжээ зарлахад энд гарна. Доош татаж шинэчилнэ үү." : "Таны салбарт болсон арга хэмжээ энд харагдана.")
+                    Text(filter == .upcoming ? "Салбарууд шинэ арга хэмжээ зарлахад энд гарна. Доош татаж шинэчилнэ үү." : "Болж өнгөрсөн арга хэмжээ энд харагдана.")
                         .font(.subheadline).foregroundStyle(Theme.secondaryText).multilineTextAlignment(.center)
                 }
                 .frame(maxWidth: .infinity)
@@ -72,7 +84,7 @@ struct EventsListView: View {
     }
 
     private func filtered(_ events: [EventRecord]) -> [EventRecord] {
-        Self.filter(events, filter)
+        Self.filter(scope == .branch ? events.filter { !$0.guest } : events, filter)
     }
 
     /// Upcoming until an event has ended (EventRecord.isPast), soonest first;
@@ -85,6 +97,34 @@ struct EventsListView: View {
         case .past:
             return events.filter { $0.isPast(now: now) }
                 .sorted { ($0.startDate ?? .distantPast) > ($1.startDate ?? .distantPast) }
+        }
+    }
+}
+
+/// All branches / my branch, a quieter switch under FilterBar.
+struct ScopeBar: View {
+    @Binding var selection: EventsListView.Scope
+
+    var body: some View {
+        HStack(spacing: 8) {
+            ForEach(EventsListView.Scope.allCases) { item in
+                Button {
+                    withAnimation(.easeOut(duration: 0.2)) { selection = item }
+                    Haptics.tap()
+                } label: {
+                    Text(item.title)
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(selection == item ? .white : Theme.secondaryText)
+                        .padding(.horizontal, 14)
+                        .frame(minHeight: 34)
+                        .background(selection == item ? Theme.accent.opacity(0.9) : Theme.card, in: Capsule())
+                        .overlay(Capsule().strokeBorder(.white.opacity(0.06), lineWidth: 1))
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(selection == item ? .isSelected : [])
+            }
+            Spacer()
         }
     }
 }
@@ -137,6 +177,12 @@ struct EventRow: View {
             .accessibilityHidden(true)
 
             VStack(alignment: .leading, spacing: 6) {
+                if !event.branchName.isEmpty {
+                    Text(event.branchName)
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(event.guest ? Theme.accent : Theme.secondaryText)
+                        .lineLimit(1)
+                }
                 Text(event.title).font(.headline).foregroundStyle(event.status == "cancelled" ? Theme.secondaryText : .white)
                     .strikethrough(event.status == "cancelled")
                     .multilineTextAlignment(.leading)

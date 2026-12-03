@@ -24,6 +24,10 @@ export type EventRecord = {
   points_value?: number;
   /** Points each signed vote in this event's discussion earns. */
   vote_points?: number;
+  /** events 1.8.0: the organising branch; guest — it is not the caller's own, so they may only register and check in. */
+  branch_id?: string;
+  branch_name?: string;
+  guest?: boolean;
 };
 
 export type EventInput = {
@@ -46,6 +50,8 @@ export type Participant = {
   note: string;
   registered_at: string;
   checked_at: string | null;
+  /** events 1.8.0: the participant's own branch when they came from another one. */
+  guest_branch?: string;
 };
 
 export type MotionStatus = "proposed" | "voting" | "decided" | "withdrawn";
@@ -155,8 +161,14 @@ export const eventsApi = {
   mine: (offset = 0) => request<{ items: Array<{ event_id: string; title: string; starts_at: string; status: AttendanceStatus; points: number }>; has_more: boolean; next_offset: number }>(`/events/mine?offset=${offset}`),
   points: (offset = 0) => request<{ total: number; entries: Array<{ id: string; event_id: string; title: string; delta: number; reason: string; created_at: string }>; has_more: boolean; next_offset: number }>(`/events/points?offset=${offset}`),
   summary: (period = "") => request<{ events: number; registrations: number; attended: number; active_members: number; points: number }>(`/events/summary?period=${encodeURIComponent(period)}`),
-  list: (status?: EventStatus) =>
-    request<{ events: EventRecord[] }>(`/events${status ? `?status=${status}` : ""}`),
+  /** scope "all" adds every sharing branch's events (events 1.8.0); "branch" is the caller's own. */
+  list: (status?: EventStatus, scope: "all" | "branch" = "all") => {
+    const query = new URLSearchParams();
+    if (status) query.set("status", status);
+    query.set("scope", scope);
+    const qs = query.toString();
+    return request<{ events: EventRecord[] }>(`/events${qs ? `?${qs}` : ""}`);
+  },
   get: (id: string) => request<EventRecord>(`/events/${encodeURIComponent(id)}`),
   create: (input: EventInput) =>
     request<EventRecord>("/events", { method: "POST", body: JSON.stringify(input) }),

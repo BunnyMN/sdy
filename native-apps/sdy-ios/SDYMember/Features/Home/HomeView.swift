@@ -404,8 +404,9 @@ struct HomeView: View {
             .first
         // Votes and task offers live on events the member takes part in that
         // are happening now or soon.
+        // Another branch's events (1.8.0) have no discussion or tasks for a guest.
         let active = mine.filter {
-            guard let start = $0.startDate else { return false }
+            guard !$0.guest, let start = $0.startDate else { return false }
             return start > now.addingTimeInterval(-86400) && start < now.addingTimeInterval(14 * 86400)
         }.prefix(3)
         for event in active {

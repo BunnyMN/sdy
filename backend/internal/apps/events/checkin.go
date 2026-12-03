@@ -154,6 +154,10 @@ func (m *Module) checkIn(w http.ResponseWriter, r *http.Request) {
 	}
 	id := chi.URLParam(r, "id")
 	tx, event, err := m.lockEvent(r.Context(), claims.WorkspaceID, claims.UserID, id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		m.guestCheckIn(w, r, claims, id, input.Token)
+		return
+	}
 	if err != nil {
 		eventError(w, err)
 		return
@@ -227,9 +231,11 @@ func (m *Module) myParticipation(w http.ResponseWriter, r *http.Request) {
 		Points   int       `json:"points"`
 	}
 	offset := pageOffset(r)
+	// member_tenant_id (1.8.0): the events the member took part in as a member
+	// of this branch, including those other branches organised.
 	rows, err := m.db.Query(r.Context(), `SELECT e.id::text,e.title,e.starts_at,a.status,a.points_awarded
 		FROM events_attendance a JOIN events_events e ON e.id=a.event_id AND e.tenant_id=a.tenant_id
-		WHERE a.tenant_id=$1 AND a.user_id=$2 ORDER BY e.starts_at DESC,e.id LIMIT 51 OFFSET $3`, claims.WorkspaceID, claims.UserID, offset)
+		WHERE a.member_tenant_id=$1 AND a.user_id=$2 ORDER BY e.starts_at DESC,e.id LIMIT 51 OFFSET $3`, claims.WorkspaceID, claims.UserID, offset)
 	if err != nil {
 		nexus.Error(w, 500, "could not load participation")
 		return
@@ -269,7 +275,7 @@ func (m *Module) myPoints(w http.ResponseWriter, r *http.Request) {
 		CreatedAt time.Time `json:"created_at"`
 	}
 	var total int64
-	if err := m.db.QueryRow(r.Context(), `SELECT COALESCE(sum(delta),0) FROM events_point_entries WHERE tenant_id=$1 AND user_id=$2`, claims.WorkspaceID, claims.UserID).Scan(&total); err != nil {
+	if err := m.db.QueryRow(r.Context(), `SELECT COALESCE(sum(delta),0) FROM events_point_entries WHERE member_tenant_id=$1 AND user_id=$2`, claims.WorkspaceID, claims.UserID).Scan(&total); err != nil {
 		nexus.Error(w, 500, "could not load points")
 		return
 	}
@@ -277,7 +283,7 @@ func (m *Module) myPoints(w http.ResponseWriter, r *http.Request) {
 	// A sanction (00007) belongs to no event.
 	rows, err := m.db.Query(r.Context(), `SELECT p.id::text,COALESCE(p.event_id::text,''),COALESCE(e.title,'Хяналтын хорооны шийдвэр'),p.delta,p.reason,p.created_at
 		FROM events_point_entries p LEFT JOIN events_events e ON e.id=p.event_id AND e.tenant_id=p.tenant_id
-		WHERE p.tenant_id=$1 AND p.user_id=$2 ORDER BY p.created_at DESC,p.id LIMIT 51 OFFSET $3`, claims.WorkspaceID, claims.UserID, offset)
+		WHERE p.member_tenant_id=$1 AND p.user_id=$2 ORDER BY p.created_at DESC,p.id LIMIT 51 OFFSET $3`, claims.WorkspaceID, claims.UserID, offset)
 	if err != nil {
 		nexus.Error(w, 500, "could not load points")
 		return

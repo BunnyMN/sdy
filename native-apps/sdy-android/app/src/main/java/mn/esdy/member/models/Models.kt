@@ -306,6 +306,13 @@ data class EventRecord(
     val myStatus: String = "",
     val pointsValue: Double? = null,
     val votePoints: Double? = null,
+    /**
+     * events 1.8.0: the organising branch. A guest event is another branch's:
+     * the member may register and check in, nothing more.
+     */
+    val branchId: String = "",
+    val branchName: String = "",
+    val guest: Boolean = false,
 ) {
     val registeredCount: Int get() = registered.toInt()
     val attendedCount: Int get() = attended.toInt()
@@ -348,7 +355,14 @@ data class EventsResponse(val events: List<EventRecord> = emptyList())
 data class ActionResult(val status: String = "", val changed: Boolean = false, val points: Double? = null)
 
 @Serializable
-data class Participant(val userId: String, val name: String = "", val email: String = "", val status: String = "") {
+data class Participant(
+    val userId: String,
+    val name: String = "",
+    val email: String = "",
+    val status: String = "",
+    /** events 1.8.0: the participant's own branch when they came from another. */
+    val guestBranch: String = "",
+) {
     val id: String get() = userId
 }
 

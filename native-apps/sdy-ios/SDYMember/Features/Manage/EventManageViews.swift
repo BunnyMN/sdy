@@ -123,6 +123,9 @@ struct AttendanceManageView: View {
                         HStack {
                             VStack(alignment: .leading) {
                                 Text(p.name.isEmpty ? p.email : p.name)
+                                if !p.guestBranch.isEmpty {
+                                    Text("\(p.guestBranch)-аас").font(.caption.weight(.semibold)).foregroundStyle(Theme.accent)
+                                }
                                 Text(Labels.attendance(p.status)).font(.caption).foregroundStyle(.secondary)
                             }
                             Spacer()

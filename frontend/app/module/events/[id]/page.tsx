@@ -49,16 +49,23 @@ export default function EventPage() {
 
   const load = useCallback(async () => {
     setFailed("");
-    // The participant list is secondary: if only it fails, the event still shows.
-    const [one, list] = await Promise.allSettled([eventsApi.get(id), eventsApi.participants(id)]);
-    if (one.status === "rejected") {
-      setFailed(errorMessage(one.reason));
+    let one: EventRecord;
+    try {
+      one = await eventsApi.get(id);
+    } catch (err: unknown) {
+      setFailed(errorMessage(err));
       setEvent(null);
       return;
     }
-    setEvent(one.value);
-    if (list.status === "fulfilled") setPeople(list.value.participants);
-    else setFailed(errorMessage(list.reason));
+    setEvent(one);
+    // Another branch's event (1.8.0): its participant list is the branch's own.
+    if (one.guest) return;
+    // The participant list is secondary: if only it fails, the event still shows.
+    try {
+      setPeople((await eventsApi.participants(id)).participants);
+    } catch (err: unknown) {
+      setFailed(errorMessage(err));
+    }
   }, [id, errorMessage]);
 
   useEffect(() => { void load(); }, [load]);
@@ -147,6 +154,7 @@ export default function EventPage() {
             <span className="min-w-0 flex-1">
               <strong className="block text-sm text-foreground truncate">{p.name || p.email}</strong>
               <span className="text-xs text-muted">{p.email}{p.note ? ` · ${p.note}` : ""}</span>
+              {p.guest_branch && <span className="block text-xs font-semibold text-accent">{t("events.guest.from", { branch: p.guest_branch })}</span>}
             </span>
             <Chip tone={attendanceTone[p.status]}>{t(`events.attendance.${p.status}`)}</Chip>
             {canManage && (
@@ -178,7 +186,7 @@ export default function EventPage() {
       icon={<CalendarDays className="w-5 h-5" />}
       title={event.title}
       subtitle={event.description}
-      action={canManage ? (
+      action={canManage && !event.guest ? (
         <button onClick={() => setEditing(true)} className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-line px-4 py-2 text-sm font-semibold text-muted">
           <Pencil className="w-4 h-4" /> {t("events.action.edit")}
         </button>
@@ -190,6 +198,7 @@ export default function EventPage() {
 
       <Panel className="p-4 flex flex-wrap items-center gap-x-6 gap-y-2 text-sm">
         <Chip tone={eventStatusTone[event.status]}>{t(`events.status.${event.status}`)}</Chip>
+        {event.branch_name && <span className={`text-sm ${event.guest ? "font-semibold text-accent" : "text-muted"}`}>{event.branch_name}</span>}
         <span className="inline-flex items-center gap-1.5 text-muted tabular-nums"><CalendarDays aria-hidden="true" className="w-4 h-4" />
           {formatWhen(event.starts_at)}{event.ends_at ? ` — ${formatWhen(event.ends_at)}` : ""}
         </span>
@@ -220,6 +229,9 @@ export default function EventPage() {
 
       {failed && <ErrorNote>{failed}</ErrorNote>}
 
+      {event.guest ? (
+        <Banner tone="info">{t("events.guest.note", { branch: event.branch_name || t("events.guest.badge") })}</Banner>
+      ) : <>
       {canManage && open && <CheckinCode eventID={id} />}
 
       {canManage ? <>
@@ -244,6 +256,7 @@ export default function EventPage() {
             {participantList}
           </details>
         </Panel>
+      </>}
       </>}
 
       {correction && <Modal label={t("membership.record.correction")} onClose={() => { if (!busy) setCorrection(null); }}>

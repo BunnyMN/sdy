@@ -457,6 +457,9 @@ private fun ParticipantRow(p: Participant, busy: String?, offline: Boolean, onMa
     ListRow {
         Column(Modifier.weight(1f)) {
             Text(p.name.ifEmpty { p.email }, style = SdyType.body, color = Color.White)
+            if (p.guestBranch.isNotEmpty()) {
+                Text("${p.guestBranch}-аас", style = SdyType.caption.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold), color = Theme.accent)
+            }
             Text(Labels.attendance(p.status), style = SdyType.caption, color = Theme.secondaryText)
         }
         if (busy == p.userId) CircularProgressIndicator(Modifier.size(18.dp), color = Theme.secondaryText, strokeWidth = 2.dp)

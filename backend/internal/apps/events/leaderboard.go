@@ -52,20 +52,23 @@ func window(r *http.Request, now time.Time) (period string, from, to *time.Time,
 	return period, nil, nil, false
 }
 
+// Points and attendance count in the member's own branch (member_tenant_id,
+// 1.8.0), wherever the event was; tasks and votes exist only in a branch's
+// own events.
 const standingsSQL = `
 WITH people AS (
     SELECT user_id FROM events_point_entries
-     WHERE tenant_id = $1::uuid AND ($2::timestamptz IS NULL OR created_at >= $2) AND ($3::timestamptz IS NULL OR created_at < $3)
+     WHERE member_tenant_id = $1::uuid AND ($2::timestamptz IS NULL OR created_at >= $2) AND ($3::timestamptz IS NULL OR created_at < $3)
     UNION
-    SELECT a.user_id FROM events_attendance a JOIN events_events e ON e.id = a.event_id
-     WHERE a.tenant_id = $1::uuid AND a.status = 'attended'
+    SELECT a.user_id FROM events_attendance a JOIN events_events e ON e.id = a.event_id AND e.tenant_id = a.tenant_id
+     WHERE a.member_tenant_id = $1::uuid AND a.status = 'attended'
        AND ($2::timestamptz IS NULL OR COALESCE(a.checked_at, e.starts_at) >= $2) AND ($3::timestamptz IS NULL OR COALESCE(a.checked_at, e.starts_at) < $3)
 ), scored AS (
     SELECT p.user_id,
-        COALESCE((SELECT sum(x.delta) FROM events_point_entries x WHERE x.tenant_id = $1::uuid AND x.user_id = p.user_id
+        COALESCE((SELECT sum(x.delta) FROM events_point_entries x WHERE x.member_tenant_id = $1::uuid AND x.user_id = p.user_id
             AND ($2::timestamptz IS NULL OR x.created_at >= $2) AND ($3::timestamptz IS NULL OR x.created_at < $3)), 0)::bigint AS points,
-        (SELECT count(*) FROM events_attendance a JOIN events_events e ON e.id = a.event_id
-          WHERE a.tenant_id = $1::uuid AND a.user_id = p.user_id AND a.status = 'attended'
+        (SELECT count(*) FROM events_attendance a JOIN events_events e ON e.id = a.event_id AND e.tenant_id = a.tenant_id
+          WHERE a.member_tenant_id = $1::uuid AND a.user_id = p.user_id AND a.status = 'attended'
             AND ($2::timestamptz IS NULL OR COALESCE(a.checked_at, e.starts_at) >= $2) AND ($3::timestamptz IS NULL OR COALESCE(a.checked_at, e.starts_at) < $3))::int AS attended,
         (SELECT count(*) FROM events_task_assignments t WHERE t.tenant_id = $1::uuid AND t.user_id = p.user_id AND t.status = 'done'
             AND ($2::timestamptz IS NULL OR t.completed_at >= $2) AND ($3::timestamptz IS NULL OR t.completed_at < $3))::int AS tasks,

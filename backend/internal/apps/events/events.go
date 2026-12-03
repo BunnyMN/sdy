@@ -77,7 +77,7 @@ func New(p nexus.Platform) *Module {
 
 func (m *Module) ID() string      { return ID }
 func (m *Module) Name() string    { return "Events" }
-func (m *Module) Version() string { return "1.7.0" }
+func (m *Module) Version() string { return "1.8.0" }
 
 func (m *Module) Dependencies() []nexus.Dependency { return nil }
 
@@ -233,6 +233,15 @@ type Event struct {
 	PointsValue int    `json:"points_value"`
 	// VotePoints is what each signed vote in this event's discussion earns.
 	VotePoints int `json:"vote_points"`
+	// The organising branch (1.8.0). Guest is true when that is not the
+	// caller's own branch: they may register and check in, nothing more —
+	// the discussion, tasks and attendance list stay the branch's own.
+	BranchID   string `json:"branch_id"`
+	BranchName string `json:"branch_name"`
+	Guest      bool   `json:"guest"`
+	// MembersAttended counts only the branch's own members among Attended:
+	// they are who may vote in its discussion.
+	MembersAttended int `json:"-"`
 }
 
 type Participant struct {
@@ -243,6 +252,9 @@ type Participant struct {
 	Note         string  `json:"note"`
 	RegisteredAt string  `json:"registered_at"`
 	CheckedAt    *string `json:"checked_at"`
+	// GuestBranch names the participant's own branch when they came from
+	// another one (1.8.0); empty for the branch's own members.
+	GuestBranch string `json:"guest_branch"`
 }
 
 type eventInput struct {
@@ -318,17 +330,29 @@ func stampPtr(t *time.Time) *string {
 
 // ─── Queries ─────────────────────────────────────────────────────────────────
 
-// The one SELECT every reader of an event uses. tenant_id in the WHERE clause
-// is the primary control; the policy underneath is the second.
-const eventColumns = `
+// eventSelect is the one SELECT every reader of an event uses; $1 is the
+// caller's branch and $2 the caller. Counts come from events_counts (migration
+// 00011), which answers only for an event the caller may see, so a guest
+// learns how many are coming but never who.
+const eventSelect = `
 	SELECT e.id::text, e.title, e.description, e.location, e.starts_at, e.ends_at, e.capacity,
 	       e.status, e.created_by::text, e.created_at,
-	       (SELECT count(*) FROM events_attendance a WHERE a.event_id = e.id AND a.status <> 'absent')::int,
-	       (SELECT count(*) FROM events_attendance a WHERE a.event_id = e.id AND a.status = 'attended')::int,
-	       COALESCE((SELECT a.status FROM events_attendance a WHERE a.event_id = e.id AND a.user_id = $2::uuid), ''), e.points_value,
-	       e.vote_points
+	       c.registered, c.attended,
+	       COALESCE((SELECT a.status FROM events_attendance a WHERE a.event_id = e.id AND a.tenant_id = e.tenant_id AND a.user_id = $2::uuid), ''), e.points_value,
+	       e.vote_points, e.tenant_id::text, COALESCE(workspace.events_branch_name(e.tenant_id), ''),
+	       e.tenant_id <> $1::uuid, c.members_attended
 	  FROM events_events e
+	 CROSS JOIN LATERAL workspace.events_counts(e.id) c`
+
+// eventColumns is eventSelect for the caller's own branch. tenant_id in the
+// WHERE clause is the primary control; the policy underneath is the second.
+const eventColumns = eventSelect + `
 	 WHERE e.tenant_id = $1::uuid`
+
+// sharedEventColumns is eventSelect for an event another branch organises,
+// readable when both branches share their events (migration 00011).
+const sharedEventColumns = eventSelect + `
+	 WHERE e.tenant_id <> $1::uuid AND workspace.events_shared(e.tenant_id) AND workspace.events_shared($1::uuid)`
 
 func scanEvent(row pgx.Row) (Event, error) {
 	var e Event
@@ -336,7 +360,7 @@ func scanEvent(row pgx.Row) (Event, error) {
 	var ends *time.Time
 	if err := row.Scan(&e.ID, &e.Title, &e.Description, &e.Location, &starts, &ends, &e.Capacity,
 		&e.Status, &e.CreatedBy, &created, &e.Registered, &e.Attended, &e.MyStatus, &e.PointsValue,
-		&e.VotePoints); err != nil {
+		&e.VotePoints, &e.BranchID, &e.BranchName, &e.Guest, &e.MembersAttended); err != nil {
 		return e, err
 	}
 	e.StartsAt, e.EndsAt, e.CreatedAt = stamp(starts), stampPtr(ends), stamp(created)
@@ -345,6 +369,11 @@ func scanEvent(row pgx.Row) (Event, error) {
 
 func (m *Module) loadEvent(ctx context.Context, tenantID, userID, id string) (Event, error) {
 	return scanEvent(m.db.QueryRow(ctx, eventColumns+` AND e.id = $3::uuid`, tenantID, userID, id))
+}
+
+// loadSharedEvent reads an event another branch organises, as a guest sees it.
+func (m *Module) loadSharedEvent(ctx context.Context, tenantID, userID, id string) (Event, error) {
+	return scanEvent(m.db.QueryRow(ctx, sharedEventColumns+` AND e.id = $3::uuid`, tenantID, userID, id))
 }
 
 // lockEvent serializes every change to an event and its attendance on the
@@ -397,8 +426,12 @@ func who(w http.ResponseWriter, r *http.Request) (nexus.UserClaims, bool) {
 	return claims, true
 }
 
-// list answers the organisation's events. `status=planned|done|cancelled`
-// narrows it; the default is everything, upcoming first.
+// list answers the caller's own branch's events, or with `scope=all` (1.8.0)
+// every sharing branch's too, each with its branch. The default stays the
+// branch because the apps already in people's hands do not know a guest event:
+// they would open its discussion and tasks and meet a 404. Clients that do
+// ask for `all`. `status=planned|done|cancelled` narrows it; the default is
+// everything, upcoming first.
 func (m *Module) list(w http.ResponseWriter, r *http.Request) {
 	claims, ok := who(w, r)
 	if !ok {
@@ -406,6 +439,15 @@ func (m *Module) list(w http.ResponseWriter, r *http.Request) {
 	}
 	status := r.URL.Query().Get("status")
 	sql := eventColumns
+	switch r.URL.Query().Get("scope") {
+	case "all":
+		sql = eventSelect + `
+	 WHERE (e.tenant_id = $1::uuid OR (workspace.events_shared(e.tenant_id) AND workspace.events_shared($1::uuid)))`
+	case "", "branch":
+	default:
+		nexus.Error(w, http.StatusBadRequest, "scope must be all or branch")
+		return
+	}
 	args := []any{claims.WorkspaceID, claims.UserID}
 	switch status {
 	case "planned", "done", "cancelled":
@@ -449,6 +491,9 @@ func (m *Module) get(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	e, err := m.loadEvent(r.Context(), claims.WorkspaceID, claims.UserID, chi.URLParam(r, "id"))
+	if errors.Is(err, pgx.ErrNoRows) {
+		e, err = m.loadSharedEvent(r.Context(), claims.WorkspaceID, claims.UserID, chi.URLParam(r, "id"))
+	}
 	if errors.Is(err, pgx.ErrNoRows) {
 		nexus.Error(w, http.StatusNotFound, "no such event")
 		return
@@ -573,6 +618,10 @@ func (m *Module) register(w http.ResponseWriter, r *http.Request) {
 	}
 	id := chi.URLParam(r, "id")
 	tx, e, err := m.lockEvent(r.Context(), claims.WorkspaceID, claims.UserID, id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		m.guestRegister(w, r, claims, id)
+		return
+	}
 	if err != nil {
 		eventError(w, err)
 		return
@@ -616,6 +665,10 @@ func (m *Module) withdraw(w http.ResponseWriter, r *http.Request) {
 	}
 	id := chi.URLParam(r, "id")
 	tx, e, err := m.lockEvent(r.Context(), claims.WorkspaceID, claims.UserID, id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		m.guestWithdraw(w, r, claims, id)
+		return
+	}
 	if err != nil {
 		eventError(w, err)
 		return
@@ -674,7 +727,8 @@ func (m *Module) attendance(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	rows, err := m.db.Query(r.Context(), `
-		SELECT a.user_id::text, COALESCE(u.name, ''), COALESCE(u.email, ''), a.status, a.note, a.registered_at, a.checked_at
+		SELECT a.user_id::text, COALESCE(u.name, ''), COALESCE(u.email, ''), a.status, a.note, a.registered_at, a.checked_at,
+		       CASE WHEN a.member_tenant_id <> a.tenant_id THEN COALESCE(workspace.events_branch_name(a.member_tenant_id), '') ELSE '' END
 		  FROM events_attendance a
 		  LEFT JOIN registry.users u ON u.id = a.user_id
 		 WHERE a.tenant_id = $1::uuid AND a.event_id = $2::uuid
@@ -690,7 +744,7 @@ func (m *Module) attendance(w http.ResponseWriter, r *http.Request) {
 		var p Participant
 		var registered time.Time
 		var checked *time.Time
-		if err := rows.Scan(&p.UserID, &p.Name, &p.Email, &p.Status, &p.Note, &registered, &checked); err != nil {
+		if err := rows.Scan(&p.UserID, &p.Name, &p.Email, &p.Status, &p.Note, &registered, &checked, &p.GuestBranch); err != nil {
 			nexus.Error(w, http.StatusInternalServerError, "could not read a participant")
 			return
 		}

@@ -77,12 +77,16 @@ import mn.esdy.member.models.Permission
 
 internal enum class EventFilter(val title: String) { Upcoming("Удахгүй"), Past("Өнгөрсөн") }
 
+/** Every branch's events (events 1.8.0), or only one's own. */
+internal enum class EventScope(val title: String) { All("Бүх салбар"), Branch("Миний салбар") }
+
 @Composable
 fun EventsListScreen() {
     val app = LocalApp.current
     val nav = LocalNav.current
     val loader = rememberLoader { app.api.events().events }
     var filter by rememberSaveable { mutableStateOf(EventFilter.Upcoming) }
+    var scope by rememberSaveable { mutableStateOf(EventScope.All) }
     var creating by rememberSaveable { mutableStateOf(false) }
 
     Column(Modifier.fillMaxSize()) {
@@ -103,8 +107,9 @@ fun EventsListScreen() {
             val error = loader.error
             when {
                 events != null -> {
-                    val shown = filtered(events, filter)
+                    val shown = filtered(if (scope == EventScope.Branch) events.filter { !it.guest } else events, filter)
                     FilterBar(filter, Modifier.rise(0)) { filter = it }
+                    if (events.any { it.guest }) ScopeBar(scope, Modifier.rise(0)) { scope = it }
                     if (shown.isEmpty()) {
                         DarkCard(Modifier.rise(1)) {
                             Column(
@@ -118,8 +123,8 @@ fun EventsListScreen() {
                                     style = SdyType.headline, color = Color.White, textAlign = TextAlign.Center,
                                 )
                                 Text(
-                                    if (filter == EventFilter.Upcoming) "Салбар шинэ арга хэмжээ зарлахад энд гарна. Доош татаж шинэчилнэ үү."
-                                    else "Таны салбарт болсон арга хэмжээ энд харагдана.",
+                                    if (filter == EventFilter.Upcoming) "Салбарууд шинэ арга хэмжээ зарлахад энд гарна. Доош татаж шинэчилнэ үү."
+                                    else "Болж өнгөрсөн арга хэмжээ энд харагдана.",
                                     style = SdyType.subheadline, color = Theme.secondaryText, textAlign = TextAlign.Center,
                                 )
                             }
@@ -151,6 +156,27 @@ internal fun filtered(events: List<EventRecord>, filter: EventFilter, now: Insta
         EventFilter.Upcoming -> events.filter { !it.isPast(now) }.sortedBy { it.startDate ?: Instant.MAX }
         EventFilter.Past -> events.filter { it.isPast(now) }.sortedByDescending { it.startDate ?: Instant.MIN }
     }
+
+/** All branches / my branch, a quieter switch under FilterBar. */
+@Composable
+internal fun ScopeBar(selection: EventScope, modifier: Modifier = Modifier, onSelect: (EventScope) -> Unit) {
+    Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        EventScope.entries.forEach { item ->
+            val on = selection == item
+            Box(
+                Modifier.height(34.dp)
+                    .background(if (on) Theme.accent.copy(alpha = 0.9f) else Theme.card, CircleShape)
+                    .border(1.dp, Color.White.copy(alpha = 0.06f), CircleShape)
+                    .pressable(0.97f, role = Role.Tab) { Haptics.tap(); onSelect(item) }
+                    .semantics { selected = on }
+                    .padding(horizontal = 14.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(item.title, style = SdyType.footnote.copy(fontWeight = FontWeight.SemiBold), color = if (on) Color.White else Theme.secondaryText)
+            }
+        }
+    }
+}
 
 /** Upcoming / past, as a capsule switch whose knob slides between the two. */
 @Composable
@@ -198,6 +224,12 @@ internal fun EventRow(event: EventRecord, modifier: Modifier = Modifier) {
             Text(date?.let { "${it.monthValue} сар" } ?: "", style = SdyType.caption2.copy(fontWeight = FontWeight.SemiBold), color = Color.Black.copy(alpha = 0.55f), maxLines = 1)
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (event.branchName.isNotEmpty()) {
+                Text(
+                    event.branchName, style = SdyType.caption.copy(fontWeight = FontWeight.SemiBold),
+                    color = if (event.guest) Theme.accent else Theme.secondaryText, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
+            }
             val cancelled = event.status == "cancelled"
             Text(
                 event.title, style = SdyType.headline.copy(textDecoration = if (cancelled) TextDecoration.LineThrough else null),

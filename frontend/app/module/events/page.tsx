@@ -27,18 +27,19 @@ export default function EventsPage() {
   const [events, setEvents] = useState<EventRecord[] | null>(null);
   const [failed, setFailed] = useState("");
   const [filter, setFilter] = useState<EventStatus | "">("");
+  const [scope, setScope] = useState<"all" | "branch">("all");
   const [creating, setCreating] = useState(false);
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(async () => {
     setFailed("");
     try {
-      setEvents((await eventsApi.list(filter || undefined)).events);
+      setEvents((await eventsApi.list(filter || undefined, scope)).events);
     } catch (err: unknown) {
       setFailed(errorMessage(err));
       setEvents([]);
     }
-  }, [filter, errorMessage]);
+  }, [filter, scope, errorMessage]);
 
   useEffect(() => { void load(); }, [load]);
 
@@ -66,6 +67,9 @@ export default function EventsPage() {
             <Chip tone={eventStatusTone[e.status]}>{t(`events.status.${e.status}`)}</Chip>
             {e.my_status && <Chip tone="emerald">{t(`events.attendance.${e.my_status}`)}</Chip>}
           </span>
+          {e.branch_name && (
+            <span className={`mt-0.5 block text-xs ${e.guest ? "font-semibold text-accent" : "text-muted"}`}>{e.branch_name}</span>
+          )}
           <span className="mt-0.5 flex flex-wrap gap-x-4 gap-y-0.5 text-xs text-muted">
             <span className="inline-flex items-center gap-1 tabular-nums"><CalendarDays aria-hidden="true" className="w-3.5 h-3.5" />{formatWhen(e.starts_at)}</span>
             {e.location && <span className="inline-flex items-center gap-1"><MapPin aria-hidden="true" className="w-3.5 h-3.5" />{e.location}</span>}
@@ -89,6 +93,19 @@ export default function EventsPage() {
     >
       {!canManage && <p className="text-xs text-muted">{t("events.message.read_only")}</p>}
       {canManage && <ReportedIssues />}
+      <div role="group" aria-label={t("events.scope.label")} className="flex flex-wrap gap-2">
+        {(["all", "branch"] as const).map((s) => (
+          <button
+            key={s}
+            type="button"
+            onClick={() => setScope(s)}
+            aria-pressed={scope === s}
+            className={`min-h-11 rounded-full px-4 text-sm font-semibold border ${scope === s ? "bg-accent text-on-accent border-accent" : "border-line text-muted"}`}
+          >
+            {t(`events.scope.${s}`)}
+          </button>
+        ))}
+      </div>
       <div role="group" aria-label={t("events.field.status")} className="flex flex-wrap gap-2">
         {(["", "planned", "done", "cancelled"] as const).map((s) => (
           <button
