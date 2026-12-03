@@ -200,9 +200,8 @@ API: `/api/v1/events`, `/api/v1/events/{id}`, `…/register`, `…/attendance`,
 - **QR код зохион байгуулагч бүрт тусдаа** (events migration 00009, `events_checkin_codes`). Хоёр
   зохион байгуулагч зэрэг QR нээхэд аль аль нь ажиллана; шинэ код зөвхөн тухайн хүний өмнөх кодыг
   солино. Код 5 минут хүчинтэй, зөвхөн хэш хадгалагдана; гишүүн бүрийн ирц, оноо нэг л удаа.
-  Код зөвхөн **арга хэмжээ эхлэхээс 2 цагийн өмнөөс, дууссанаас хойш 2 цаг хүртэл** гарна, хүлээн
-  авагдана; `ends_at` байхгүй бол Улаанбаатарын цагаар тухайн өдрийн төгсгөл хүртэл (эхэлснээс хойш
-  хамгийн багадаа 2 цаг).
+  Цагийн хязгааргүй (2026-12-04, `1.9.1`): товлогдсон (`planned`) арга хэмжээнд хэзээ ч QR гаргаж, ирц бүртгүүлж болно;
+  код 5 минутын дараа хүчингүй болох тул зургийг нь хадгалж дараа ашиглах боломжгүй хэвээр.
 - **Хяналтын хорооны шийдвэрийн давхардал.** `POST /api/v1/events/sanctions` нь
   `Idempotency-Key: <UUID>` толгойг (заавал биш) хүлээн авна (events migration 00008). Ижил түлхүүр,
   ижил хорооны гишүүнээс дахин ирвэл шинэ мөр үүсэхгүй — анхны шийдвэрийг `200` +
@@ -260,7 +259,6 @@ API алдааны текст англиар, тогтвортой. iOS/Android/
 | 403 | `you cannot confirm your own task` |
 | 403 | `you cannot check in with a check-in code you issued` |
 | 409 | `this event is cancelled` |
-| 409 | `check-in is open from 2 hours before the event starts until 2 hours after it ends` |
 | 400 | `provide a reason for the attendance correction` |
 | 409 | `this Idempotency-Key was already used for a different decision` |
 | 400 | `Idempotency-Key must be a UUID` |
