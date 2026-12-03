@@ -158,8 +158,13 @@ func TestGuestRegistersAndWithdrawsButSeesNothingElse(t *testing.T) {
 	// The organiser sees the guest, with the branch they came from.
 	att := f.request("GET", "/"+e.ID+"/attendance", "", f.host, f.organiser, true)
 	status(t, att, 200)
-	if !strings.Contains(att.Body.String(), `"guest_branch":"Зочны салбар"`) {
-		t.Fatal(att.Body.String())
+	if b := att.Body.String(); !strings.Contains(b, `"guest_branch":"Зочны салбар"`) || !strings.Contains(b, `"name":"Shared member"`) ||
+		!strings.Contains(b, f.guest+"@example.test") {
+		t.Fatal(b)
+	}
+	// The guest's own branch sees no names of the host's people through it.
+	if w := f.request("GET", "/"+e.ID+"/attendance", "", f.away, f.guest, false); w.Code != 404 {
+		t.Fatalf("away branch read the host's list: %d", w.Code)
 	}
 
 	status(t, f.request("DELETE", "/"+e.ID+"/register", "", f.away, f.guest, false), 200)
@@ -312,5 +317,44 @@ func TestGuestRowsStayBehindTheTenantPolicy(t *testing.T) {
 	}
 	if home != f.away {
 		t.Fatalf("member_tenant_id rewritten to %s", home)
+	}
+}
+
+func TestPointsWithoutAttendanceStayInTheBranchThatGaveThem(t *testing.T) {
+	f := newSharedFixture(t)
+	e := f.hostEvent(t, 10, 0)
+	ctx := context.Background()
+	// The member moves to the away branch; the host's membership goes inactive.
+	if _, err := f.pool.Exec(ctx, `UPDATE workspace.memberships SET active=false, is_primary=false, member_status='none' WHERE user_id=$1 AND tenant_id=$2`, f.member, f.host); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.pool.Exec(ctx, `INSERT INTO workspace.memberships (tenant_id, user_id, is_primary, member_status) VALUES ($1, $2, true, 'active')`, f.away, f.member); err != nil {
+		t.Fatal(err)
+	}
+	// A task's points for work done in the host, written after the move.
+	hostCtx := nexus.WithUser(nexus.WithWorkspaceID(ctx, f.host), nexus.UserClaims{UserID: f.organiser, WorkspaceID: f.host})
+	if _, err := f.pool.Exec(hostCtx, `INSERT INTO events_point_entries (tenant_id,event_id,user_id,delta,reason,actor_id) VALUES ($1,$2,$3,-5,'task.undo',$4)`,
+		f.host, e.ID, f.member, f.organiser); err != nil {
+		t.Fatal(err)
+	}
+	var home string
+	if err := f.pool.QueryRow(ctx, `SELECT member_tenant_id::text FROM events_point_entries WHERE event_id=$1 AND user_id=$2`, e.ID, f.member).Scan(&home); err != nil {
+		t.Fatal(err)
+	}
+	if home != f.host {
+		t.Fatalf("a task correction after a transfer landed in %s, want the host", home)
+	}
+}
+
+func TestMemberOfBothBranchesRegistersWhereTheyAct(t *testing.T) {
+	f := newSharedFixture(t)
+	e := f.hostEvent(t, 10, 0)
+	// The guest also belongs to the host, but acts from the away branch.
+	if _, err := f.pool.Exec(context.Background(), `INSERT INTO workspace.memberships (tenant_id, user_id) VALUES ($1, $2)`, f.host, f.guest); err != nil {
+		t.Fatal(err)
+	}
+	status(t, f.request("POST", "/"+e.ID+"/register", "", f.away, f.guest, false), 200)
+	if got := f.read2(t, f.away, f.guest, e.ID).MyStatus; got != "registered" {
+		t.Fatalf("the away session sees %q", got)
 	}
 }

@@ -81,29 +81,33 @@ ALTER TABLE events_point_entries ALTER COLUMN member_tenant_id SET NOT NULL;
 CREATE INDEX IF NOT EXISTS idx_events_points_member_tenant ON events_point_entries (member_tenant_id, user_id, created_at DESC);
 
 -- Мөр бичигдэх бүрт тохируулна; дуудагчийн өгсөн утгыг үл тооно.
---   * Тухайн салбарын идэвхтэй гишүүн бол тэр салбар (өмнөх бүх мөр шиг).
---   * Үгүй бол (зочин): ирцийн мөр — дуудагчийн идэвхтэй салбар, эс бөгөөс
---     үндсэн гишүүнчлэл; онооны мөр — тухайн арга хэмжээний ирцийн мөрийнх.
+--   * Онооны мөр: тухайн салбар дахь энэ арга хэмжээний ирцийн мөрийнх (зочны
+--     ирцийн оноо — зочны салбарт); ирцгүй бол (ажил, санал, хорооны шийдвэр)
+--     үргэлж тухайн салбар — гишүүн дараа нь шилжсэн ч хуучин ажлын оноо
+--     хуучин салбартаа үлдэнэ, засвар нь ч тэнд.
+--   * Ирцийн мөр: үйлдэж буй session-ий салбар, хэрэв хүн тэнд идэвхтэй гишүүн
+--     бол (зочин өөрийн салбараас; хоёр салбарт гишүүнчлэлтэй хүн — бүртгүүлсэн
+--     салбартаа); эс бөгөөс тухайн салбарын гишүүн бол тэр салбар; эс бөгөөс
+--     үндсэн гишүүнчлэл.
 -- +goose StatementBegin
 CREATE OR REPLACE FUNCTION workspace.events_set_member_tenant() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,workspace,registry AS $fn$
 DECLARE acting uuid := NULLIF(current_setting('app.current_tenant', true), '')::uuid;
         home uuid;
 BEGIN
-    IF EXISTS (SELECT 1 FROM workspace.memberships m
-                WHERE m.tenant_id = NEW.tenant_id AND m.user_id = NEW.user_id AND m.active) THEN
-        NEW.member_tenant_id := NEW.tenant_id;
-        RETURN NEW;
-    END IF;
     IF TG_TABLE_NAME = 'events_point_entries' THEN
         SELECT a.member_tenant_id INTO home FROM workspace.events_attendance a
-         WHERE a.event_id = NEW.event_id AND a.user_id = NEW.user_id;
+         WHERE a.event_id = NEW.event_id AND a.user_id = NEW.user_id AND a.tenant_id = NEW.tenant_id;
+        NEW.member_tenant_id := COALESCE(home, NEW.tenant_id);
+        RETURN NEW;
     END IF;
-    IF home IS NULL AND acting IS NOT NULL AND EXISTS (SELECT 1 FROM workspace.memberships m
+    IF acting IS NOT NULL AND EXISTS (SELECT 1 FROM workspace.memberships m
                 WHERE m.tenant_id = acting AND m.user_id = NEW.user_id AND m.active) THEN
         home := acting;
-    END IF;
-    IF home IS NULL THEN
+    ELSIF EXISTS (SELECT 1 FROM workspace.memberships m
+                WHERE m.tenant_id = NEW.tenant_id AND m.user_id = NEW.user_id AND m.active) THEN
+        home := NEW.tenant_id;
+    ELSE
         SELECT m.tenant_id INTO home FROM workspace.memberships m
          WHERE m.user_id = NEW.user_id AND m.active
          ORDER BY m.is_primary DESC, m.created_at, m.tenant_id LIMIT 1;
@@ -182,6 +186,25 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog,workspace,regist
 $fn$;
 -- +goose StatementEnd
 REVOKE ALL ON FUNCTION workspace.events_counts(uuid) FROM PUBLIC;
+-- Зохион байгуулагчийн жагсаалтад зочны нэр, и-мэйл: registry.users-ийн
+-- person_isolation зөвхөн тухайн салбарт гишүүнчлэлтэй хүнийг харуулдаг тул
+-- зочин нэргүй гарна. Зөвхөн дуудагчийн өөрийн салбарын арга хэмжээн дээрх
+-- зочны мөрд хариулна. (И-мэйлийг зохион байгуулагч бус хүнд Go нуудаг.)
+-- +goose StatementBegin
+CREATE OR REPLACE FUNCTION workspace.events_guest_contact(p_event uuid, p_user uuid,
+    OUT name text, OUT email text)
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog,workspace,registry AS $fn$
+    SELECT u.name::text, u.email::text
+      FROM workspace.events_attendance a
+      JOIN registry.users u ON u.id = a.user_id
+     WHERE a.event_id = p_event AND a.user_id = p_user
+       AND a.tenant_id = NULLIF(current_setting('app.current_tenant', true), '')::uuid
+       AND a.member_tenant_id <> a.tenant_id
+$fn$;
+-- +goose StatementEnd
+REVOKE ALL ON FUNCTION workspace.events_guest_contact(uuid, uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION workspace.events_guest_contact(uuid, uuid) TO gerege_nexus_tenant;
+
 GRANT EXECUTE ON FUNCTION workspace.events_counts(uuid) TO gerege_nexus_tenant;
 REVOKE ALL ON FUNCTION workspace.events_branch_name(uuid) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION workspace.events_branch_name(uuid) TO gerege_nexus_tenant;
@@ -325,6 +348,8 @@ $fn$;
 -- +goose StatementEnd
 
 -- +goose Down
+-- Анхаар: буцаахад зочдын ирц, онооны мөр зохион байгуулсан салбарт (tenant_id)
+-- үлдэнэ — member_tenant_id-гүй тэдгээр нь тэр салбарын тэргүүлэгчдэд тоологдоно.
 -- notify_motion_change-ийг 00005-ийн хэлбэрт буцаана.
 -- +goose StatementBegin
 CREATE OR REPLACE FUNCTION workspace.notify_motion_change() RETURNS trigger
@@ -353,6 +378,7 @@ DROP FUNCTION IF EXISTS workspace.events_guest_withdraw(uuid);
 DROP FUNCTION IF EXISTS workspace.events_guest_register(uuid);
 DROP FUNCTION IF EXISTS workspace.events_guest_event(uuid);
 DROP FUNCTION IF EXISTS workspace.events_counts(uuid);
+DROP FUNCTION IF EXISTS workspace.events_guest_contact(uuid, uuid);
 DROP POLICY IF EXISTS member_read ON events_point_entries;
 DROP POLICY IF EXISTS member_read ON events_attendance;
 DROP POLICY IF EXISTS shared_read ON events_events;

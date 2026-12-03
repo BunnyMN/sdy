@@ -325,14 +325,17 @@ func (m *Module) summary(w http.ResponseWriter, r *http.Request) {
 		}
 		start, end = month, month.AddDate(0, 1, 0)
 	}
+	// Registrations and attendance are the branch's events' own, guests
+	// included; members and points are the branch's members' (1.8.0) — a
+	// guest's are their own branch's.
 	var events, registrations, attended, members, points int64
 	err := m.db.QueryRow(r.Context(), `WITH selected AS (
 		SELECT id FROM events_events WHERE tenant_id=$1 AND ($2::timestamptz IS NULL OR starts_at >= $2) AND ($3::timestamptz IS NULL OR starts_at < $3)
 	), attendance AS (SELECT a.* FROM events_attendance a JOIN selected e ON e.id=a.event_id WHERE a.tenant_id=$1)
 	SELECT (SELECT count(*) FROM selected), (SELECT count(*) FROM attendance),
 		(SELECT count(*) FROM attendance WHERE status='attended'),
-		(SELECT count(DISTINCT user_id) FROM attendance WHERE status='attended'),
-		(SELECT COALESCE(sum(p.delta),0) FROM events_point_entries p JOIN selected e ON e.id=p.event_id WHERE p.tenant_id=$1)`, claims.WorkspaceID, start, end).Scan(&events, &registrations, &attended, &members, &points)
+		(SELECT count(DISTINCT user_id) FROM attendance WHERE status='attended' AND member_tenant_id=$1),
+		(SELECT COALESCE(sum(p.delta),0) FROM events_point_entries p JOIN selected e ON e.id=p.event_id WHERE p.tenant_id=$1 AND p.member_tenant_id=$1)`, claims.WorkspaceID, start, end).Scan(&events, &registrations, &attended, &members, &points)
 	if err != nil {
 		nexus.Error(w, 500, "could not load the participation summary")
 		return

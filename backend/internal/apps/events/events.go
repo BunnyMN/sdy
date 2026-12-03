@@ -701,8 +701,9 @@ func (m *Module) withdraw(w http.ResponseWriter, r *http.Request) {
 }
 
 // attendance lists who registered and who came. registry.users is under
-// person isolation, which admits colleagues — and everybody on this list is a
-// member of the organisation, so every name resolves.
+// person isolation, which admits colleagues, so a member's name resolves
+// through the join. A guest from another branch (1.8.0) is no colleague:
+// events_guest_contact answers their name for this branch's own event only.
 func (m *Module) attendance(w http.ResponseWriter, r *http.Request) {
 	claims, ok := who(w, r)
 	if !ok {
@@ -727,12 +728,13 @@ func (m *Module) attendance(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	rows, err := m.db.Query(r.Context(), `
-		SELECT a.user_id::text, COALESCE(u.name, ''), COALESCE(u.email, ''), a.status, a.note, a.registered_at, a.checked_at,
+		SELECT a.user_id::text, COALESCE(u.name, g.name, ''), COALESCE(u.email, g.email, ''), a.status, a.note, a.registered_at, a.checked_at,
 		       CASE WHEN a.member_tenant_id <> a.tenant_id THEN COALESCE(workspace.events_branch_name(a.member_tenant_id), '') ELSE '' END
 		  FROM events_attendance a
 		  LEFT JOIN registry.users u ON u.id = a.user_id
+		  LEFT JOIN LATERAL workspace.events_guest_contact(a.event_id, a.user_id) g ON a.member_tenant_id <> a.tenant_id
 		 WHERE a.tenant_id = $1::uuid AND a.event_id = $2::uuid
-		 ORDER BY CASE a.status WHEN 'attended' THEN 0 WHEN 'registered' THEN 1 ELSE 2 END, u.name, a.registered_at`,
+		 ORDER BY CASE a.status WHEN 'attended' THEN 0 WHEN 'registered' THEN 1 ELSE 2 END, COALESCE(u.name, g.name), a.registered_at`,
 		claims.WorkspaceID, id)
 	if err != nil {
 		nexus.Error(w, http.StatusInternalServerError, "could not list the participants")
