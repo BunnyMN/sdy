@@ -120,7 +120,8 @@
       "vote_points": 0,
       "branch_id": "t-ub",
       "branch_name": "Улаанбаатар хотын салбар",
-      "guest": true
+      "guest": true,
+      "ticket_price": 50000
     }
   ]
 }

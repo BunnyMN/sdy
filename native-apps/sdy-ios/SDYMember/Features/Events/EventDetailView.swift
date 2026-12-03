@@ -15,6 +15,7 @@ struct EventDetailView: View {
     @State private var showParticipants = false
     @State private var editing = false
     @State private var showingQR = false
+    @State private var payingTicket = false
 
     init(eventID: String) {
         self.eventID = eventID
@@ -110,7 +111,7 @@ struct EventDetailView: View {
 
             // events 1.9.0 extras, for members and guests alike.
             if TicketSection.shows(event) {
-                TicketSection(event: event) { await loader.load() }
+                TicketSection(event: event, paying: $payingTicket) { await loader.load() }
             }
             if !event.agenda.isEmpty { AgendaSection(items: event.agenda) }
             NominationsSection(model: nominations)
@@ -198,7 +199,13 @@ struct EventDetailView: View {
                 Button {
                     Task { await register() }
                 } label: {
-                    HStack { Spacer(); if busy { ProgressView().tint(.white) } else { Label("Бүртгүүлэх", systemImage: "plus.circle.fill").bold() }; Spacer() }
+                    HStack {
+                        Spacer()
+                        if busy { ProgressView().tint(.white) }
+                        else if event.hasTicket { Label("Тасалбар авах · \(Formatters.money(event.ticketPrice))", systemImage: "ticket.fill").bold() }
+                        else { Label("Бүртгүүлэх", systemImage: "plus.circle.fill").bold() }
+                        Spacer()
+                    }
                         .frame(minHeight: 48)
                 }
                 .buttonStyle(.borderedProminent)
@@ -220,8 +227,14 @@ struct EventDetailView: View {
         do {
             _ = try await app.api.register(eventID)
             Haptics.success()
-            notice = NoticeView(text: "Бүртгэл амжилттай.", kind: .success)
             await loader.load()
+            // A ticketed event: straight on to paying for it.
+            if loader.value?.hasTicket == true && loader.value?.myPaid == false {
+                notice = NoticeView(text: "Бүртгэгдлээ. Тасалбараа QPay-ээр төлнө үү.", kind: .success)
+                payingTicket = true
+            } else {
+                notice = NoticeView(text: "Бүртгэл амжилттай.", kind: .success)
+            }
         } catch {
             notice = NoticeView(text: APIError.wrap(error).message, kind: .error)
             Haptics.error()
