@@ -99,16 +99,18 @@ func (m *Module) putBanner(w http.ResponseWriter, r *http.Request) {
 		nexus.Error(w, http.StatusBadRequest, errNotABanner.Error())
 		return
 	}
-	var at time.Time
+	// The version is computed the way the event's own SELECT computes it,
+	// so the two never differ by a rounded millisecond.
+	var version int64
 	if err := m.db.QueryRow(r.Context(), `INSERT INTO events_banners (event_id, tenant_id, content, updated_by)
 		VALUES ($1, $2, $3, $4)
 		ON CONFLICT (event_id) DO UPDATE SET content = EXCLUDED.content, updated_by = EXCLUDED.updated_by, updated_at = now()
-		RETURNING updated_at`, id, claims.WorkspaceID, picture, claims.UserID).Scan(&at); err != nil {
+		RETURNING floor(extract(epoch FROM updated_at) * 1000)::bigint`, id, claims.WorkspaceID, picture, claims.UserID).Scan(&version); err != nil {
 		nexus.Error(w, http.StatusInternalServerError, "could not save the picture")
 		return
 	}
 	nexus.Audit(r.Context(), claims.WorkspaceID, claims.UserID, "events.banner.save", id, map[string]any{"bytes": len(picture)})
-	nexus.JSON(w, http.StatusOK, map[string]any{"banner_version": at.UnixMilli()})
+	nexus.JSON(w, http.StatusOK, map[string]any{"banner_version": version})
 }
 
 // banner is GET /api/v1/events/{id}/banner: own branch's or a sharing one's.

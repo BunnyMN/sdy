@@ -383,7 +383,7 @@ const eventSelect = `
 	       e.tenant_id <> $1::uuid, c.members_attended,
 	       e.agenda, e.photos_url, e.ticket_price, e.raffle_from, e.raffle_to,
 	       COALESCE(mine.seat, ''), mine.raffle_number, mine.paid_at IS NOT NULL,
-	       COALESCE((SELECT (extract(epoch FROM b.updated_at) * 1000)::bigint FROM events_banners b WHERE b.event_id = e.id), 0)
+	       COALESCE((SELECT floor(extract(epoch FROM b.updated_at) * 1000)::bigint FROM events_banners b WHERE b.event_id = e.id), 0)
 	  FROM events_events e
 	 CROSS JOIN LATERAL workspace.events_counts(e.id) c
 	  LEFT JOIN LATERAL (SELECT a.seat, a.raffle_number, a.paid_at FROM events_attendance a
