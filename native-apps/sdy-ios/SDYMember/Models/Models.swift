@@ -285,6 +285,19 @@ struct EventRecord: Decodable, Hashable, Identifiable {
     @DefaultText var branchId: String
     @DefaultText var branchName: String
     @DefaultFalse var guest: Bool
+    /// events 1.9.0 extras: what the organiser switched on, and the caller's
+    /// own seat, raffle number and ticket.
+    @DefaultEmpty var agenda: [AgendaItem]
+    @DefaultText var photosUrl: String
+    @DefaultZero var ticketPrice: Double
+    var raffleFrom: Int?
+    var raffleTo: Int?
+    @DefaultText var mySeat: String
+    var myRaffleNumber: Int?
+    @DefaultFalse var myPaid: Bool
+
+    var hasTicket: Bool { ticketPrice > 0 }
+    var hasRaffle: Bool { raffleFrom != nil }
 
     var registeredCount: Int { Int(registered) }
     var attendedCount: Int { Int(attended) }
@@ -332,6 +345,65 @@ struct Participant: Decodable, Hashable, Identifiable {
     @DefaultText var status: String
     /// events 1.8.0: the participant's own branch when they came from another.
     @DefaultText var guestBranch: String
+}
+
+struct AgendaItem: Decodable, Hashable {
+    @DefaultText var time: String
+    @DefaultText var title: String
+    @DefaultText var note: String
+}
+
+/// A QPay invoice for a ticket (events 1.9.0).
+struct TicketPayment: Decodable, Hashable {
+    struct BankLink: Decodable, Hashable, Identifiable {
+        var id: String { link }
+        @DefaultText var name: String
+        @DefaultText var description: String
+        @DefaultText var logo: String
+        @DefaultText var link: String
+    }
+    @DefaultText var id: String
+    @DefaultZero var amount: Double
+    @DefaultText var status: String
+    @DefaultText var qrText: String
+    @DefaultText var shortUrl: String
+    @DefaultEmpty var urls: [BankLink]
+}
+
+struct PaidCheck: Decodable { @DefaultFalse var paid: Bool }
+
+struct RaffleState: Decodable, Hashable {
+    struct Draw: Decodable, Hashable, Identifiable {
+        var id: Int { number }
+        let number: Int
+        @DefaultText var prize: String
+        @DefaultText var drawnAt: String
+    }
+    @DefaultFalse var enabled: Bool
+    var from: Int?
+    var to: Int?
+    var myNumber: Int?
+    @DefaultEmpty var draws: [Draw]
+}
+
+struct NominationsResponse: Decodable, Hashable {
+    struct Nominee: Decodable, Hashable, Identifiable {
+        let id: String
+        @DefaultText var name: String
+        @DefaultText var description: String
+        @DefaultText var photoUrl: String
+        var votes: Int?
+    }
+    struct Nomination: Decodable, Hashable, Identifiable {
+        let id: String
+        @DefaultText var title: String
+        @DefaultText var description: String
+        @DefaultText var status: String
+        @DefaultEmpty var nominees: [Nominee]
+        @DefaultText var myVote: String
+    }
+    @DefaultEmpty var nominations: [Nomination]
+    @DefaultFalse var canVote: Bool
 }
 
 struct ParticipantsResponse: Decodable { @DefaultEmpty var participants: [Participant] }

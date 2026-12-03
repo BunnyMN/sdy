@@ -6,6 +6,7 @@ struct EventDetailView: View {
     @StateObject private var loader: Loader<EventRecord>
     @StateObject private var discussion: DiscussionModel
     @StateObject private var tasks: TasksModel
+    @StateObject private var nominations: NominationsModel
     @State private var busy = false
     @State private var notice: NoticeView?
     @State private var confirmWithdraw = false
@@ -20,6 +21,7 @@ struct EventDetailView: View {
         _loader = StateObject(wrappedValue: Loader { try await APIClient.shared.event(eventID) })
         _discussion = StateObject(wrappedValue: DiscussionModel(eventID: eventID))
         _tasks = StateObject(wrappedValue: TasksModel(eventID: eventID))
+        _nominations = StateObject(wrappedValue: NominationsModel(eventID: eventID))
     }
 
     var body: some View {
@@ -30,6 +32,7 @@ struct EventDetailView: View {
             .offlineBanner()
             .task {
                 await loader.loadIfNeeded()
+                await nominations.load()
                 await loadBranchSections()
             }
             .onChange(of: app.resumeTick) { _, _ in discussion.resume() }
@@ -105,6 +108,15 @@ struct EventDetailView: View {
 
             registrationSection(event)
 
+            // events 1.9.0 extras, for members and guests alike.
+            if TicketSection.shows(event) {
+                TicketSection(event: event) { await loader.load() }
+            }
+            if !event.agenda.isEmpty { AgendaSection(items: event.agenda) }
+            NominationsSection(model: nominations)
+            if event.hasRaffle { RaffleSection(eventID: event.id) }
+            if !event.photosUrl.isEmpty { PhotosSection(url: event.photosUrl) }
+
             if event.guest {
                 // Another branch's event (1.8.0): its discussion, tasks and
                 // participant list are that branch's own.
@@ -154,6 +166,7 @@ struct EventDetailView: View {
         .silkListBackground()
         .refreshable {
             await loader.load()
+            await nominations.load()
             await loadBranchSections()
         }
     }

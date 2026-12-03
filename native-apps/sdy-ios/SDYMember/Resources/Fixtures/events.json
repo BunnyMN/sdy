@@ -18,7 +18,31 @@
       "vote_points": 5,
       "branch_id": "t-darkhan",
       "branch_name": "Дархан-Уул аймгийн салбар",
-      "guest": false
+      "guest": false,
+      "agenda": [
+        {
+          "time": "18:00",
+          "title": "Зочдыг угтах",
+          "note": "Үүдний танхим"
+        },
+        {
+          "time": "19:00",
+          "title": "Нээлтийн үг",
+          "note": ""
+        },
+        {
+          "time": "20:00",
+          "title": "Шагнал гардуулах ёслол",
+          "note": "Их танхим"
+        }
+      ],
+      "photos_url": "https://drive.google.com/drive/folders/example",
+      "ticket_price": 50000,
+      "raffle_from": 200,
+      "raffle_to": 250,
+      "my_seat": "7",
+      "my_raffle_number": 214,
+      "my_paid": false
     },
     {
       "id": "3f6c2a10-8b1e-4c55-9a8e-1d2f3a4b5c61",

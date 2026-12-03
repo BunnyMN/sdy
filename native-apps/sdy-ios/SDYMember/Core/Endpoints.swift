@@ -77,6 +77,14 @@ extension APIClient {
     func register(_ id: String) async throws -> ActionResult { try await send(.post, "/events/\(enc(id))/register") }
     func withdraw(_ id: String) async throws -> ActionResult { try await send(.delete, "/events/\(enc(id))/register") }
     func participants(_ id: String) async throws -> ParticipantsResponse { try await get("/events/\(enc(id))/attendance") }
+    // events 1.9.0 extras: ticket, raffle, nominations.
+    func payTicket(_ id: String) async throws -> TicketPayment { try await send(.post, "/events/\(enc(id))/pay") }
+    func checkTicket(_ id: String) async throws -> PaidCheck { try await send(.post, "/events/\(enc(id))/pay/check") }
+    func raffle(_ id: String) async throws -> RaffleState { try await get("/events/\(enc(id))/raffle", cached: false) }
+    func nominations(_ id: String) async throws -> NominationsResponse { try await get("/events/\(enc(id))/nominations", cached: false) }
+    func voteNomination(_ id: String, nomination: String, nominee: String) async throws -> EmptyResponse {
+        try await perform(.post, "/events/\(enc(id))/nominations/\(enc(nomination))/vote", body: ["nominee_id": nominee])
+    }
     func checkIn(_ id: String, token: String) async throws -> ActionResult {
         try await send(.post, "/events/\(enc(id))/check-in", body: ["token": token])
     }
