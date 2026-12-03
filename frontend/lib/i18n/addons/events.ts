@@ -272,6 +272,7 @@ export const events = {
   "events.banner.remove": { mn: "Зураг устгах", en: "Remove the picture" },
   "events.banner.remove_confirm": { mn: "Баннер зургийг устгах уу?", en: "Remove the event's picture?" },
   "events.ticket.pay": { mn: "QPay-ээр төлөх", en: "Pay with QPay" },
+  "events.ticket.buy": { mn: "Тасалбар авах · {price}", en: "Get a ticket · {price}" },
   "events.ticket.register_first": { mn: "Тасалбараа төлөхийн өмнө арга хэмжээнд бүртгүүлнэ үү.", en: "Register for the event before paying for the ticket." },
   "events.ticket.amount": { mn: "Төлөх дүн: {amount}", en: "Amount: {amount}" },
   "events.ticket.scan": { mn: "QR кодыг банкны аппаараа уншуулна уу. Утаснаасаа бол доорх банкны аппаас сонгоно уу.", en: "Scan the QR with your bank app, or on this phone pick your bank below." },
