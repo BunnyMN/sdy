@@ -159,46 +159,23 @@ func TestCheckinCodesArePerOrganiser(t *testing.T) {
 	status(t, checkin(second, a2), 200)
 }
 
-// Codes are issued and accepted only around the event.
-func TestCheckinOnlyAroundTheEvent(t *testing.T) {
+// Codes are issued and accepted whenever the event is planned: there is no
+// window around its time (2026-12-04). A closed event takes none.
+func TestCheckinAnyTimeWhilePlanned(t *testing.T) {
 	f := newEventFixture(t)
 	e := f.create(t, 10)
 	user := f.users[1]
 	status(t, f.request("POST", "/"+e.ID+"/register", "", f.tenant, user, false), 200)
 	far := time.Now().Add(72 * time.Hour).UTC().Format(time.RFC3339)
 	status(t, f.request("PUT", "/"+e.ID+"/", `{"title":"Later","starts_at":"`+far+`"}`, f.tenant, f.users[0], true), 200)
-	wantError(t, f.request("POST", "/"+e.ID+"/check-in-code", "", f.tenant, f.users[0], true), 409, ErrCheckinWindow)
-	status(t, f.request("PUT", "/"+e.ID+"/", `{"title":"Now","starts_at":"`+startsSoon()+`"}`, f.tenant, f.users[0], true), 200)
 	token := issueCode(t, f, e.ID, f.users[0])
-	// The event is moved away after the code was shown: the code no longer works.
-	status(t, f.request("PUT", "/"+e.ID+"/", `{"title":"Later","starts_at":"`+far+`"}`, f.tenant, f.users[0], true), 200)
-	wantError(t, f.request("POST", "/"+e.ID+"/check-in", `{"token":"`+token+`"}`, f.tenant, user, false), 409, ErrCheckinWindow)
-
-	start := time.Date(2026, 11, 20, 20, 0, 0, 0, ulaanbaatar)
-	for _, tc := range []struct {
-		name string
-		end  *time.Time
-		at   time.Time
-		open bool
-	}{
-		{"too early", nil, start.Add(-3 * time.Hour), false},
-		{"lead", nil, start.Add(-90 * time.Minute), true},
-		{"evening without end runs past midnight", nil, start.Add(3*time.Hour + 30*time.Minute), true},
-		{"after end of day", nil, start.Add(5 * time.Hour), false},
-		{"trail after end", ptr(start.Add(3 * time.Hour)), start.Add(4*time.Hour + 30*time.Minute), true},
-		{"past trail", ptr(start.Add(3 * time.Hour)), start.Add(5*time.Hour + 1), false},
-	} {
-		ev := Event{StartsAt: stamp(start)}
-		if tc.end != nil {
-			ev.EndsAt = stampPtr(tc.end)
-		}
-		if _, open := checkinOpen(ev, tc.at); open != tc.open {
-			t.Errorf("%s: open=%v", tc.name, open)
-		}
-	}
+	status(t, f.request("POST", "/"+e.ID+"/check-in", `{"token":"`+token+`"}`, f.tenant, user, false), 200)
+	past := time.Now().Add(-72 * time.Hour).UTC().Format(time.RFC3339)
+	status(t, f.request("PUT", "/"+e.ID+"/", `{"title":"Earlier","starts_at":"`+past+`"}`, f.tenant, f.users[0], true), 200)
+	issueCode(t, f, e.ID, f.users[0])
+	status(t, f.request("PUT", "/"+e.ID+"/", `{"title":"Done","starts_at":"`+past+`","status":"done"}`, f.tenant, f.users[0], true), 200)
+	status(t, f.request("POST", "/"+e.ID+"/check-in-code", "", f.tenant, f.users[0], true), 409)
 }
-
-func ptr[T any](v T) *T { return &v }
 
 // The same decision sent twice with one Idempotency-Key is recorded once.
 func TestSanctionIdempotencyKey(t *testing.T) {

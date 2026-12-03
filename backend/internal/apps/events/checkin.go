@@ -39,43 +39,12 @@ func syncPoints(ctx context.Context, tx pgx.Tx, event Event, tenant, user, actor
 	return err
 }
 
-// Check-in is open in a window around the event: from checkinLead before it
-// starts until checkinTrail after it ends. An event without an end time is
-// taken to end at the close of its day in Ulaanbaatar — and never sooner than
-// checkinTrail after it starts, so an evening event still gets its window.
-// A code issued outside the window could otherwise be photographed today and
-// used for a meeting next month, and a code is never valid past the window.
-const (
-	checkinLead     = 2 * time.Hour
-	checkinTrail    = 2 * time.Hour
-	checkinValidity = 5 * time.Minute
-)
-
-func checkinWindow(e Event) (open, closes time.Time, err error) {
-	start, err := time.Parse(time.RFC3339, e.StartsAt)
-	if err != nil {
-		return open, closes, err
-	}
-	open = start.Add(-checkinLead)
-	if e.EndsAt != nil {
-		end, err := time.Parse(time.RFC3339, *e.EndsAt)
-		if err != nil {
-			return open, closes, err
-		}
-		return open, end.Add(checkinTrail), nil
-	}
-	local := start.In(ulaanbaatar)
-	closes = time.Date(local.Year(), local.Month(), local.Day()+1, 0, 0, 0, 0, ulaanbaatar)
-	if floor := start.Add(checkinTrail); closes.Before(floor) {
-		closes = floor
-	}
-	return open, closes, nil
-}
-
-func checkinOpen(e Event, now time.Time) (time.Time, bool) {
-	open, closes, err := checkinWindow(e)
-	return closes, err == nil && !now.Before(open) && now.Before(closes)
-}
+// A check-in code is good for checkinValidity, whenever the event is. There
+// is no window around the event's time (2026-12-04, at the organisers'
+// request): an organiser may open check-in when people arrive. A code still
+// expires within minutes, so a photographed one is no use later, and only a
+// planned event takes check-ins.
+const checkinValidity = 5 * time.Minute
 
 // issueCheckin shows a fresh code for the organiser's QR screen. Each
 // organiser has their own code (migration 00009): a new one replaces only the
@@ -98,11 +67,6 @@ func (m *Module) issueCheckin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	now := time.Now().UTC()
-	closes, open := checkinOpen(event, now)
-	if !open {
-		nexus.Error(w, http.StatusConflict, ErrCheckinWindow)
-		return
-	}
 	raw := make([]byte, 24)
 	if _, err := rand.Read(raw); err != nil {
 		nexus.Error(w, http.StatusInternalServerError, "could not create a check-in code")
@@ -111,9 +75,6 @@ func (m *Module) issueCheckin(w http.ResponseWriter, r *http.Request) {
 	token := hex.EncodeToString(raw)
 	hash := sha256.Sum256([]byte(token))
 	expires := now.Add(checkinValidity)
-	if closes.Before(expires) {
-		expires = closes.UTC()
-	}
 	if _, err := tx.Exec(r.Context(), `DELETE FROM events_checkin_codes WHERE tenant_id=$1 AND event_id=$2 AND expires_at <= now()`,
 		claims.WorkspaceID, id); err != nil {
 		nexus.Error(w, http.StatusInternalServerError, "could not create a check-in code")
@@ -169,10 +130,6 @@ func (m *Module) checkIn(w http.ResponseWriter, r *http.Request) {
 	}
 	if event.Status != "planned" || event.MyStatus != "registered" {
 		nexus.Error(w, http.StatusConflict, "register for an open event before checking in")
-		return
-	}
-	if _, open := checkinOpen(event, time.Now()); !open {
-		nexus.Error(w, http.StatusConflict, ErrCheckinWindow)
 		return
 	}
 	hash := sha256.Sum256([]byte(input.Token))

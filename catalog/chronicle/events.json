@@ -2,6 +2,22 @@
   "app_id": "mn.sdy.events",
   "entries": [
     {
+      "version": "1.9.1",
+      "released_at": "2026-12-04",
+      "kind": "feature",
+      "summary": {
+        "mn": "Ирцийн QR-д цагийн хязгаар байхгүй: товлогдсон арга хэмжээнд хэзээ ч ирц бүртгүүлж болно.",
+        "en": "Check-in has no time window: a planned event takes check-ins at any time."
+      },
+      "details": {
+        "mn": "Өмнө нь QR ирц арга хэмжээ эхлэхээс 2 цагийн өмнөөс дууссанаас хойш 2 цаг хүртэл л нээлттэй байв. Одоо зохион байгуулагч хүссэн үедээ QR гаргана; код 5 минут хүчинтэй хэвээр, дууссан эсвэл цуцлагдсан арга хэмжээнд ирц бүртгэхгүй.",
+        "en": "Check-in used to open two hours before the start and close two hours after the end. Organisers now open it whenever they choose; a code is still good for five minutes, and a done or cancelled event takes none."
+      },
+      "authors": [
+        "sdy"
+      ]
+    },
+    {
       "version": "1.9.0",
       "released_at": "2026-12-04",
       "kind": "feature",

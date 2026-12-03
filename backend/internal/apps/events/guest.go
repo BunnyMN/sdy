@@ -17,7 +17,6 @@ import (
 	"errors"
 	"net/http"
 	"strings"
-	"time"
 
 	"github.com/gerege-systems/open-gerege-nexus/backend/pkg/nexus"
 	"github.com/jackc/pgx/v5"
@@ -87,10 +86,6 @@ func (m *Module) guestCheckIn(w http.ResponseWriter, r *http.Request, claims nex
 	}
 	if event.Status != "planned" || event.MyStatus != "registered" {
 		nexus.Error(w, http.StatusConflict, "register for an open event before checking in")
-		return
-	}
-	if _, open := checkinOpen(event, time.Now()); !open {
-		nexus.Error(w, http.StatusConflict, ErrCheckinWindow)
 		return
 	}
 	hash := sha256.Sum256([]byte(token))

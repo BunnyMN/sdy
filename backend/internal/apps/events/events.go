@@ -80,7 +80,7 @@ func New(p nexus.Platform) *Module {
 
 func (m *Module) ID() string      { return ID }
 func (m *Module) Name() string    { return "Events" }
-func (m *Module) Version() string { return "1.9.0" }
+func (m *Module) Version() string { return "1.9.1" }
 
 func (m *Module) Dependencies() []nexus.Dependency { return nil }
 
@@ -1044,7 +1044,6 @@ const (
 	ErrSelfTask         = "you cannot confirm your own task"
 	ErrSelfCheckin      = "you cannot check in with a check-in code you issued"
 	ErrEventCancelled   = "this event is cancelled"
-	ErrCheckinWindow    = "check-in is open from 2 hours before the event starts until 2 hours after it ends"
 	errCorrectionReason = "provide a reason for the attendance correction"
 )
 
