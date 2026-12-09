@@ -329,3 +329,20 @@ export const signTestApi = {
   /** An empty sessionID asks about the caller's latest test. */
   poll: (sessionID = "") => request<SignTestAnswer>("/events/sign-test/poll", post({ session_id: sessionID })),
 };
+
+/** A guest's answer to a public invitation (rsvp.go). */
+export type RSVPResponse = "yes" | "plus1" | "no";
+export type RSVPAnswer = { id: string; name: string; phone: string; response: RSVPResponse; guests: number; updated_at: string };
+export type RSVPLink = { token: string; open: boolean };
+
+/** Public RSVP for guests who are not members: the organiser's side. */
+export const rsvpApi = {
+  list: (eventID: string) =>
+    request<{ link: RSVPLink | null; answers: RSVPAnswer[]; totals: Record<RSVPResponse | "guests", number> }>(`/events/${encodeURIComponent(eventID)}/rsvp`),
+  /** slug is the invitation's address, e.g. "silver-rose" → e-sdy.mn/urilga/silver-rose. */
+  open: (eventID: string, slug = "") =>
+    request<RSVPLink>(`/events/${encodeURIComponent(eventID)}/rsvp/link`, { method: "POST", body: JSON.stringify({ slug }) }),
+  close: (eventID: string) => request<{ open: false }>(`/events/${encodeURIComponent(eventID)}/rsvp/link`, { method: "DELETE" }),
+  remove: (eventID: string, rsvpID: string) =>
+    request<{ deleted: true }>(`/events/${encodeURIComponent(eventID)}/rsvp/${encodeURIComponent(rsvpID)}`, { method: "DELETE" }),
+};

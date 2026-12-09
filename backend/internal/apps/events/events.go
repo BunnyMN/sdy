@@ -177,6 +177,13 @@ func (m *Module) RegisterRoutes(r chi.Router, gate func(http.Handler) http.Handl
 			one.With(manage).Post("/attendance", m.addParticipant)
 			one.With(manage).Put("/attendance/{userID}", m.mark)
 
+			// Public RSVP (rsvp.go): the organiser opens a link for guests who
+			// are not members, closes it, and reads or prunes their answers.
+			one.With(manage).Get("/rsvp", m.rsvpList)
+			one.With(manage).Post("/rsvp/link", m.rsvpOpen)
+			one.With(manage).Delete("/rsvp/link", m.rsvpClose)
+			one.With(manage).Delete("/rsvp/{rsvpID}", m.rsvpDelete)
+
 			// Extras (1.9.0): programme, photos, tickets, seats, raffle, nominations.
 			one.With(manage).Put("/extras", m.updateExtras)
 			one.With(manage).Put("/banner", m.putBanner)
@@ -232,6 +239,7 @@ func (m *Module) RegisterRoutes(r chi.Router, gate func(http.Handler) http.Handl
 		})
 	})
 	m.registerArchiveRoutes(r, gate)
+	m.registerRSVPRoutes(r)
 }
 
 // ─── Shapes ──────────────────────────────────────────────────────────────────

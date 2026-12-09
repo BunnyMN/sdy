@@ -252,6 +252,8 @@ TRACE /metrics
 [app] DELETE /api/v1/events/{id}/banner
 [app] DELETE /api/v1/events/{id}/nominations/{nominationID}
 [app] DELETE /api/v1/events/{id}/register
+[app] DELETE /api/v1/events/{id}/rsvp/link
+[app] DELETE /api/v1/events/{id}/rsvp/{rsvpID}
 [app] DELETE /api/v1/events/{id}/tasks/{taskID}
 [app] DELETE /api/v1/events/{id}/tasks/{taskID}/assignments/{userID}
 [app] GET /api/v1/archive/
@@ -281,9 +283,11 @@ TRACE /metrics
 [app] GET /api/v1/events/{id}/nominations
 [app] GET /api/v1/events/{id}/payments
 [app] GET /api/v1/events/{id}/raffle
+[app] GET /api/v1/events/{id}/rsvp
 [app] GET /api/v1/events/{id}/tasks
 [app] GET /api/v1/me/dues-history
 [app] GET /api/v1/me/participation-history
+[app] GET /api/v1/rsvp/{token}/
 [app] POST /api/v1/archive/
 [app] POST /api/v1/archive/{docID}/cancel
 [app] POST /api/v1/archive/{docID}/send
@@ -318,12 +322,14 @@ TRACE /metrics
 [app] POST /api/v1/events/{id}/payments/check
 [app] POST /api/v1/events/{id}/raffle/draw
 [app] POST /api/v1/events/{id}/register
+[app] POST /api/v1/events/{id}/rsvp/link
 [app] POST /api/v1/events/{id}/tasks
 [app] POST /api/v1/events/{id}/tasks/{taskID}/assign
 [app] POST /api/v1/events/{id}/tasks/{taskID}/assignments/{userID}/done
 [app] POST /api/v1/events/{id}/tasks/{taskID}/assignments/{userID}/undo
 [app] POST /api/v1/events/{id}/tasks/{taskID}/respond
 [app] POST /api/v1/events/{id}/tasks/{taskID}/volunteer
+[app] POST /api/v1/rsvp/{token}/
 [app] PUT /api/v1/archive/{docID}/
 [app] PUT /api/v1/archive/{docID}/signers
 [app] PUT /api/v1/dues/settings

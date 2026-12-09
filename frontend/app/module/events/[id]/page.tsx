@@ -25,6 +25,7 @@ import { EventForm, eventCounts, eventStatusTone, formatWhen } from "../shared";
 import CheckinCode from "@/components/membership/CheckinCode";
 import EventDiscussion from "@/components/events/EventDiscussion";
 import EventTasks from "@/components/events/EventTasks";
+import EventRSVP from "@/components/events/EventRSVP";
 import EventTicket, { hasTicketCard } from "@/components/events/EventTicket";
 import { EventAgenda, EventPhotos } from "@/components/events/EventAgenda";
 import EventNominations from "@/components/events/EventNominations";
@@ -291,6 +292,7 @@ export default function EventPage() {
         </header>
         {participantList}
         </Panel>
+        <EventRSVP eventID={id} />
         <EventDiscussion eventID={id} onSummary={onSummary} />
         <EventTasks eventID={id} closed={event.status !== "planned"} />
       </> : <>
