@@ -42,7 +42,9 @@ export default function EventRSVP({ eventID }: { eventID: string }) {
   const load = useCallback(async () => {
     try {
       const got = await rsvpApi.list(eventID);
-      setLink(got.link); setAnswers(got.answers); setTotals(got.totals); setError("");
+      // An older server, or one without the route, answers without these.
+      setLink(got?.link ?? null); setAnswers(Array.isArray(got?.answers) ? got.answers : []);
+      setTotals(Object.assign({ yes: 0, plus1: 0, no: 0, guests: 0 }, got?.totals)); setError("");
     } catch (err) { setError(errorMessage(err)); }
     finally { setLoaded(true); }
   }, [eventID, errorMessage]);
