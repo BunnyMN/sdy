@@ -36,7 +36,10 @@ export default function EventRSVP({ eventID }: { eventID: string }) {
   const [error, setError] = useState("");
   const [copied, setCopied] = useState(false);
   const [slug, setSlug] = useState("");
-  const slugOK = slug === "" || /^[a-z0-9][a-z0-9-]{2,63}$/.test(slug);
+  const [editing, setEditing] = useState(false);
+  // The address is the invitation page's folder (public/urilga/<slug>/), so
+  // it is always asked for: a random one would point at a page that does not exist.
+  const slugOK = /^[a-z0-9][a-z0-9-]{2,63}$/.test(slug);
   const url = link ? `${typeof window === "undefined" ? "" : window.location.origin}/urilga/${link.token}` : "";
 
   const load = useCallback(async () => {
@@ -51,9 +54,9 @@ export default function EventRSVP({ eventID }: { eventID: string }) {
 
   useEffect(() => { void load(); }, [load]);
 
-  async function act(run: () => Promise<unknown>) {
+  async function act(run: () => Promise<unknown>): Promise<boolean> {
     setBusy(true); setError("");
-    try { await run(); await load(); } catch (err) { setError(errorMessage(err)); }
+    try { await run(); await load(); return true; } catch (err) { setError(errorMessage(err)); return false; }
     finally { setBusy(false); }
   }
 
@@ -104,7 +107,7 @@ export default function EventRSVP({ eventID }: { eventID: string }) {
     <div className="space-y-4 p-4">
       <p className="text-sm text-muted">{t("events.rsvp.hint")}</p>
       {error && <ErrorNote>{error}</ErrorNote>}
-      {loaded && !link && <form className="flex flex-wrap items-end gap-2" onSubmit={e => { e.preventDefault(); void act(() => rsvpApi.open(eventID, slug)); }}>
+      {loaded && (!link || editing) && <form className="flex flex-wrap items-end gap-2" onSubmit={e => { e.preventDefault(); void act(() => rsvpApi.open(eventID, slug)).then(ok => { if (ok) setEditing(false); }); }}>
         <label className="block space-y-1">
           <span className="text-xs font-semibold text-muted">{t("events.rsvp.slug")}</span>
           <span className="flex items-center gap-1 text-sm"><span className="text-muted">/urilga/</span>
@@ -112,11 +115,13 @@ export default function EventRSVP({ eventID }: { eventID: string }) {
               maxLength={64} aria-invalid={!slugOK} className={`${fieldClass} w-48`} /></span>
           <span className="block text-xs text-muted">{t("events.rsvp.slug_hint")}</span>
         </label>
-        <button disabled={busy || !slugOK} className={btn}>{t("events.rsvp.open")}</button>
+        <button disabled={busy || !slugOK} className={btn}>{link ? t("events.rsvp.save") : t("events.rsvp.open")}</button>
+        {editing && <button type="button" disabled={busy} onClick={() => setEditing(false)} className={btn}>{t("events.action.cancel")}</button>}
       </form>}
       {link && <div className="flex flex-wrap items-center gap-2">
         <span className="text-xs font-semibold text-muted">{t("events.rsvp.token")}:</span>
         <a href={url} target="_blank" rel="noopener" className="break-all rounded bg-surface-hover px-2 py-1 text-sm underline">{url}</a>
+        {!editing && <button type="button" onClick={() => { setSlug(link.token); setEditing(true); }} className={btn}>{t("events.rsvp.change")}</button>}
         <button onClick={() => void copy()} className={btn}><Copy aria-hidden="true" className="h-3.5 w-3.5" />{copied ? t("events.rsvp.copied") : t("events.rsvp.copy")}</button>
       </div>}
       {link && <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4">

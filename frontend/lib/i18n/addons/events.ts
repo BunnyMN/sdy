@@ -364,6 +364,8 @@ export const events = {
   "events.participant.raffle": { mn: "Сугалаа №{number}", en: "Raffle #{number}" },
   "events.rsvp.title": { mn: "Урилгын RSVP (гишүүн биш зочид)", en: "Invitation RSVP (guests who are not members)" },
   "events.rsvp.hint": { mn: "Зочид e-sdy.mn/urilga/<хаяг> дээрх цахим урилгаас нэвтрэхгүйгээр ирэх эсэхээ илгээнэ. Хаяг нь урилгын хавтасны нэртэй (public/urilga/<хаяг>/) ижил байх ёстой.", en: "Guests answer from the invitation at e-sdy.mn/urilga/<address> without signing in. The address must match the page's folder (public/urilga/<address>/)." },
+  "events.rsvp.change": { mn: "Хаяг солих", en: "Change address" },
+  "events.rsvp.save": { mn: "Хадгалах", en: "Save" },
   "events.rsvp.slug": { mn: "Урилгын хаяг", en: "Invitation address" },
   "events.rsvp.slug_hint": { mn: "Жишээ: silver-rose. Латин жижиг үсэг, тоо, зураас.", en: "E.g. silver-rose. Lowercase letters, digits and dashes." },
   "events.rsvp.open": { mn: "RSVP нээх", en: "Open RSVP" },
